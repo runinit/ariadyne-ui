@@ -368,10 +368,61 @@ struct TrailWatcher {
     _fonts: dom::FontsReadyGuard,
     _resize_cb: dom::Listener,
     _hashchange_cb: dom::Listener,
-    _visibility_cb: dom::Listener,
+    _visibility_cb: dom::VisibilityChangeGuard,
     _scroller_listener: Rc<RefCell<Option<dom::Listener>>>,
     _resizes: Rc<RefCell<Option<dom::Resizes>>>,
-    _mutations: Rc<RefCell<Option<dom::Mutations>>>,
+    _observed_targets: Rc<RefCell<Vec<WebElement>>>,
+    _child_mutations: Rc<RefCell<Option<dom::Mutations>>>,
+    _attr_mutations: Rc<RefCell<Option<dom::Mutations>>>,
+}
+
+#[cfg(target_arch = "wasm32")]
+fn sync_resize_targets(
+    observer: &dom::Resizes,
+    tracked: &mut Vec<WebElement>,
+    desired: Vec<WebElement>,
+) {
+    tracked.retain(|el| {
+        if desired.contains(el) {
+            true
+        } else {
+            observer.unobserve(el);
+            false
+        }
+    });
+    for el in desired {
+        if !tracked.contains(&el) {
+            observer.observe(&el);
+            tracked.push(el);
+        }
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn collect_resize_targets(
+    document: &web_sys::Document,
+    root: Option<&HtmlElement>,
+    host: Option<&HtmlElement>,
+    ids: &[String],
+) -> Vec<WebElement> {
+    let mut targets = Vec::new();
+    if let Some(root_el) = root {
+        targets.push(root_el.clone().into());
+    } else {
+        if let Some(doc_el) = document.document_element() {
+            targets.push(doc_el);
+        }
+        if let Some(body) = document.body() {
+            targets.push(body.into());
+        }
+    }
+    if let Some(host_el) = host {
+        targets.push(host_el.clone().into());
+    }
+    for target in section_targets(ids, root) {
+        targets.push(target.into());
+    }
+    targets
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -396,13 +447,15 @@ fn start_watcher(
     on_measure: Callback<(ReadingTrailState, Option<f64>)>,
 ) -> Option<TrailWatcher> {
     let window = dom::window()?;
-    let document = dom::document()?;
+    dom::document()?;
     let disposed = Rc::new(Cell::new(false));
     let frame_id = Rc::new(Cell::new(None::<i32>));
     let scroller_listener = Rc::new(RefCell::new(None::<dom::Listener>));
     let observed_root = Rc::new(RefCell::new(None::<Option<HtmlElement>>));
     let resizes = Rc::new(RefCell::new(None::<dom::Resizes>));
-    let mutations = Rc::new(RefCell::new(None::<dom::Mutations>));
+    let observed_targets = Rc::new(RefCell::new(Vec::<WebElement>::new()));
+    let child_mutations = Rc::new(RefCell::new(None::<dom::Mutations>));
+    let attr_mutations = Rc::new(RefCell::new(None::<dom::Mutations>));
 
     let measure: Rc<dyn Fn()> = {
         let disposed = disposed.clone();
@@ -505,9 +558,11 @@ fn start_watcher(
         let host = host.clone();
         let schedule = schedule.clone();
         let resizes = resizes.clone();
+        let observed_targets = observed_targets.clone();
         let scroller_listener = scroller_listener.clone();
         let observed_root = observed_root.clone();
-        let mutations = mutations.clone();
+        let child_mutations = child_mutations.clone();
+        let attr_mutations = attr_mutations.clone();
         Rc::new(move || {
             let Some(document) = dom::document() else {
                 return;
@@ -541,107 +596,105 @@ fn start_watcher(
                 *scroller_listener.borrow_mut() = new_listener;
             }
 
-            // Rebuild ResizeObserver for the current targets.
-            let schedule_resize = schedule.clone();
-            let new_resizes = dom::Resizes::new(move |_| schedule_resize());
-            if let Some(ref observer) = new_resizes {
-                if let Some(ref root_el) = root {
-                    observer.observe(root_el);
-                } else {
-                    if let Some(doc_el) = document.document_element() {
-                        observer.observe(&doc_el);
-                    }
-                    if let Some(body) = document.body() {
-                        observer.observe(&body);
-                    }
-                }
-                if let Some(ref host_el) = host {
-                    observer.observe(host_el);
-                }
-                for target in section_targets(&ids, root.as_ref()) {
-                    observer.observe(&target);
-                }
+            // Keep one persistent ResizeObserver and diff only added/removed targets.
+            if resizes.borrow().is_none() {
+                let schedule_resize = schedule.clone();
+                *resizes.borrow_mut() = dom::Resizes::new(move |_| schedule_resize());
             }
-            *resizes.borrow_mut() = new_resizes;
+            if let Some(ref observer) = *resizes.borrow() {
+                let next_targets =
+                    collect_resize_targets(&document, root.as_ref(), host.as_ref(), &ids);
+                sync_resize_targets(observer, &mut observed_targets.borrow_mut(), next_targets);
+            }
 
-            // Keep mutations observed on root (or body when tracking document or awaiting root).
-            if mutations.borrow().is_none()
+            // Keep child-list and attribute mutations observed without watching characterData.
+            if child_mutations.borrow().is_none()
+                && attr_mutations.borrow().is_none()
                 && let Some(target_el) = root.clone().or_else(|| document.body())
             {
                 let host_for_mut = host.clone();
                 let schedule_mut = schedule.clone();
                 let resizes_for_mut = resizes.clone();
+                let targets_for_mut = observed_targets.clone();
                 let ids_for_mut = ids.clone();
                 let root_id_for_mut = scroll_root_id.clone();
                 let observer_slot = scroller_listener.clone();
                 let obs_root_slot = observed_root.clone();
-                if let Some(mut_obs) = dom::Mutations::new(move |records| {
-                    // Our progress text and marker paint must not recursively invalidate geometry.
-                    let all_inside_host = records.iter().all(|record| {
-                        let Some(target) = record.target() else {
-                            return false;
+                let handle_mutation: Rc<dyn Fn(Vec<web_sys::MutationRecord>)> =
+                    Rc::new(move |records| {
+                        // Our progress text and marker paint must not recursively invalidate geometry.
+                        let all_inside_host = records.iter().all(|record| {
+                            let Some(target) = record.target() else {
+                                return false;
+                            };
+                            host_for_mut
+                                .as_ref()
+                                .is_some_and(|h| h.contains(Some(&target)))
+                        });
+                        if all_inside_host {
+                            return;
+                        }
+                        let Some(document) = dom::document() else {
+                            return;
                         };
-                        host_for_mut
-                            .as_ref()
-                            .is_some_and(|h| h.contains(Some(&target)))
-                    });
-                    if all_inside_host {
-                        return;
-                    }
-                    let Some(document) = dom::document() else {
-                        return;
-                    };
-                    let Some(window) = dom::window() else { return };
-                    let root = resolve_scroll_root(root_id_for_mut.as_deref());
-                    let desired: Option<Option<HtmlElement>> = if root_id_for_mut.is_some() {
-                        root.clone().map(Some)
-                    } else {
-                        Some(None)
-                    };
-                    if *obs_root_slot.borrow() != desired {
-                        *obs_root_slot.borrow_mut() = desired.clone();
-                        let new_listener = match desired {
-                            Some(Some(ref root_el)) => {
-                                let schedule = schedule_mut.clone();
-                                Some(dom::listen(root_el, "scroll", move |_: web_sys::Event| {
-                                    schedule();
-                                }))
-                            }
-                            Some(None) => {
-                                let schedule = schedule_mut.clone();
-                                Some(dom::listen(&window, "scroll", move |_: web_sys::Event| {
-                                    schedule();
-                                }))
-                            }
-                            None => None,
-                        };
-                        *observer_slot.borrow_mut() = new_listener;
-                    }
-                    let sched = schedule_mut.clone();
-                    let next_resizes = dom::Resizes::new(move |_| sched());
-                    if let Some(ref ro) = next_resizes {
-                        if let Some(ref root_el) = root {
-                            ro.observe(root_el);
+                        let Some(window) = dom::window() else { return };
+                        let root = resolve_scroll_root(root_id_for_mut.as_deref());
+                        let desired: Option<Option<HtmlElement>> = if root_id_for_mut.is_some() {
+                            root.clone().map(Some)
                         } else {
-                            if let Some(doc_el) = document.document_element() {
-                                ro.observe(&doc_el);
-                            }
-                            if let Some(body) = document.body() {
-                                ro.observe(&body);
-                            }
+                            Some(None)
+                        };
+                        if *obs_root_slot.borrow() != desired {
+                            *obs_root_slot.borrow_mut() = desired.clone();
+                            let new_listener = match desired {
+                                Some(Some(ref root_el)) => {
+                                    let schedule = schedule_mut.clone();
+                                    Some(dom::listen(
+                                        root_el,
+                                        "scroll",
+                                        move |_: web_sys::Event| {
+                                            schedule();
+                                        },
+                                    ))
+                                }
+                                Some(None) => {
+                                    let schedule = schedule_mut.clone();
+                                    Some(dom::listen(
+                                        &window,
+                                        "scroll",
+                                        move |_: web_sys::Event| {
+                                            schedule();
+                                        },
+                                    ))
+                                }
+                                None => None,
+                            };
+                            *observer_slot.borrow_mut() = new_listener;
                         }
-                        if let Some(ref host_el) = host_for_mut {
-                            ro.observe(host_el);
+                        if let Some(ref ro) = *resizes_for_mut.borrow() {
+                            let next_targets = collect_resize_targets(
+                                &document,
+                                root.as_ref(),
+                                host_for_mut.as_ref(),
+                                &ids_for_mut,
+                            );
+                            sync_resize_targets(
+                                ro,
+                                &mut targets_for_mut.borrow_mut(),
+                                next_targets,
+                            );
                         }
-                        for target in section_targets(&ids_for_mut, root.as_ref()) {
-                            ro.observe(&target);
-                        }
-                    }
-                    *resizes_for_mut.borrow_mut() = next_resizes;
-                    schedule_mut();
-                }) {
-                    mut_obs.subtree(&target_el, &["id", "hidden"]);
-                    *mutations.borrow_mut() = Some(mut_obs);
+                        schedule_mut();
+                    });
+                let child_cb = handle_mutation.clone();
+                if let Some(list_obs) = dom::Mutations::new(move |records| child_cb(records)) {
+                    list_obs.descendant_lists(&target_el);
+                    *child_mutations.borrow_mut() = Some(list_obs);
+                }
+                if let Some(attr_obs) = dom::Mutations::new(move |records| handle_mutation(records))
+                {
+                    attr_obs.subtree_attributes(&target_el, &["id", "hidden"]);
+                    *attr_mutations.borrow_mut() = Some(attr_obs);
                 }
             }
         })
@@ -663,7 +716,7 @@ fn start_watcher(
     };
     let visibility_cb = {
         let schedule = schedule.clone();
-        dom::listen(&document, "visibilitychange", move |_: web_sys::Event| {
+        dom::on_visibility_change(move || {
             schedule();
         })
     };
@@ -690,7 +743,9 @@ fn start_watcher(
         _visibility_cb: visibility_cb,
         _scroller_listener: scroller_listener,
         _resizes: resizes,
-        _mutations: mutations,
+        _observed_targets: observed_targets,
+        _child_mutations: child_mutations,
+        _attr_mutations: attr_mutations,
     })
 }
 

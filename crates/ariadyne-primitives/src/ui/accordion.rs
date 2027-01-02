@@ -315,10 +315,10 @@ pub fn AccordionItem(
 ) -> Element {
     let ctx = use_context::<AccordionContext>();
     let morph = use_morph(MorphCategory::Cards);
-    let mut value_signal = use_signal(|| value.clone());
-    if *value_signal.peek() != value {
-        value_signal.set(value);
-    }
+    let value_signal = use_signal(|| value.clone());
+    use_effect(use_reactive(&value, move |next| {
+        crate::hooks::set_if_changed(value_signal, next);
+    }));
 
     let id = crate::id::use_instance_uid();
     let default_trigger_id = format!("cojeev-accordion-trigger-{id}");

@@ -767,9 +767,11 @@ pub fn BulkActionBar(
     });
     let active = active_confirm();
     // Discard invalid consent permanently, even if the old selection later returns.
-    if active.is_none() && pending_confirm.peek().is_some() {
-        pending_confirm.set(None);
-    }
+    use_effect(move || {
+        if active_confirm().is_none() && pending_confirm.peek().is_some() {
+            pending_confirm.set(None);
+        }
+    });
     let summary = summary();
     let is_disabled = disabled();
     let locked = locked_count()

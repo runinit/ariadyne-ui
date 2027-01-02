@@ -346,10 +346,9 @@ pub(crate) struct ReferenceTextHandle {
 pub(crate) fn use_reference_text(paused: bool) -> ReferenceTextHandle {
     let (onmounted, visibility) = use_motion_visibility();
     let paused_sig = use_signal(|| paused);
-    let mut paused_mut = paused_sig;
-    if *paused_mut.peek() != paused {
-        paused_mut.set(paused);
-    }
+    use_effect(use_reactive(&paused, move |next| {
+        ariadyne_foundation::hooks::set_if_changed(paused_sig, next);
+    }));
     let running = use_memo(move || {
         let vis = visibility();
         vis.enabled && vis.in_view && !paused_sig()

@@ -1174,13 +1174,13 @@ pub fn Slider(
             });
             let resize = if BROWSER {
                 let node = node.clone();
-                let svg_clone = svg.clone();
                 let paint = paint.clone();
-                Resizes::new(move |_| {
-                    let box_rect = svg_clone.get_bounding_client_rect();
-                    node.width.set(box_rect.width());
-                    node.height.set(box_rect.height());
-                    node.paint(paint.extent.get(), paint.energy.get());
+                Resizes::new(move |sizes| {
+                    if let Some(&(w, h)) = sizes.last() {
+                        node.width.set(w);
+                        node.height.set(h);
+                        node.paint(paint.extent.get(), paint.energy.get());
+                    }
                 })
                 .inspect(|observer| observer.observe(&svg))
             } else {
@@ -1548,99 +1548,97 @@ pub fn Slider(
                     }
                 }
             }
-            for (index , val) in values.iter().copied().enumerate() {
-                {
-                    let percent = percentages[index];
-                    let thumb_size = sizes_snapshot.get(index).copied().unwrap_or(0.0);
-                    let thumb_offset = if thumb_size > 0.0 {
-                        get_thumb_in_bounds_offset(thumb_size, percent, thumb_direction)
-                    } else {
-                        0.0
+            {values.iter().copied().enumerate().map(|(index, val)| {
+                let percent = percentages[index];
+                let thumb_size = sizes_snapshot.get(index).copied().unwrap_or(0.0);
+                let thumb_offset = if thumb_size > 0.0 {
+                    get_thumb_in_bounds_offset(thumb_size, percent, thumb_direction)
+                } else {
+                    0.0
+                };
+                let wrapper_style = format!(
+                    "transform:var(--radix-slider-thumb-transform);position:absolute;{start_edge}:calc({percent}% + {thumb_offset}px)"
+                );
+                let resolved_label = match &thumb_label {
+                    Some(label) => Some(label.resolve(index)),
+                    None if multi => Some(format!("Value {}", index + 1)),
+                    None => caller_aria_label.clone(),
+                };
+                let resolved_labelledby = if thumb_label.is_none() && !multi {
+                    caller_aria_labelledby.clone()
+                } else {
+                    None
+                };
+                let thumb_els_mount = thumb_els.clone();
+                let thumb_guards_mount = thumb_guards.clone();
+                let paint_mount = paint.clone();
+                let active_index_focus = active_index.clone();
+                let thumb_sizes_update = thumb_sizes;
+                let on_mount_thumb = move |event: MountedEvent| {
+                    let Some(raw_el) = event.data().downcast::<web_sys::Element>().cloned() else {
+                        return;
                     };
-                    let wrapper_style = format!(
-                        "transform:var(--radix-slider-thumb-transform);position:absolute;{start_edge}:calc({percent}% + {thumb_offset}px)"
-                    );
-                    let resolved_label = match &thumb_label {
-                        Some(label) => Some(label.resolve(index)),
-                        None if multi => Some(format!("Value {}", index + 1)),
-                        None => caller_aria_label.clone(),
+                    let html_el: HtmlElement = raw_el.clone().unchecked_into();
+                    {
+                        let mut els = thumb_els_mount.borrow_mut();
+                        if els.len() <= index {
+                            els.resize(index + 1, None);
+                        }
+                        els[index] = Some(html_el);
+                    }
+                    if let Ok(Some(path)) = raw_el.query_selector("path") {
+                        let mut paths = paint_mount.thumb_paths.borrow_mut();
+                        if paths.len() <= index {
+                            paths.resize(index + 1, None);
+                        }
+                        paths[index] = Some(path);
+                    }
+                    let measure = move |target: &web_sys::Element| {
+                        let measured = target
+                            .dyn_ref::<HtmlElement>()
+                            .map(|el| {
+                                (if vertical {
+                                    el.offset_height()
+                                } else {
+                                    el.offset_width()
+                                }) as f64
+                            })
+                            .filter(|&v| v > 0.0)
+                            .unwrap_or_else(|| {
+                                let r = target.get_bounding_client_rect();
+                                if vertical { r.height() } else { r.width() }
+                            });
+                        let mut ts = thumb_sizes_update;
+                        let cur = ts.peek().get(index).copied().unwrap_or(0.0);
+                        if (cur - measured).abs() > 0.01 {
+                            let _ = ts.try_write().map(|mut next| {
+                                if next.len() <= index {
+                                    next.resize(index + 1, 0.0);
+                                }
+                                next[index] = measured;
+                            });
+                        }
                     };
-                    let resolved_labelledby = if thumb_label.is_none() && !multi {
-                        caller_aria_labelledby.clone()
+                    let resize = if BROWSER {
+                        measure(&raw_el);
+                        let el_clone = raw_el.clone();
+                        Resizes::new(move |_| measure(&el_clone))
+                            .inspect(|obs| obs.observe(&raw_el))
                     } else {
                         None
                     };
-                    let thumb_els_mount = thumb_els.clone();
-                    let thumb_guards_mount = thumb_guards.clone();
-                    let paint_mount = paint.clone();
-                    let active_index_focus = active_index.clone();
-                    let thumb_sizes_update = thumb_sizes;
-                    let on_mount_thumb = move |event: MountedEvent| {
-                        let Some(raw_el) = event.data().downcast::<web_sys::Element>().cloned()
-                        else {
-                            return;
-                        };
-                        let html_el: HtmlElement = raw_el.clone().unchecked_into();
-                        {
-                            let mut els = thumb_els_mount.borrow_mut();
-                            if els.len() <= index {
-                                els.resize(index + 1, None);
-                            }
-                            els[index] = Some(html_el);
-                        }
-                        if let Ok(Some(path)) = raw_el.query_selector("path") {
-                            let mut paths = paint_mount.thumb_paths.borrow_mut();
-                            if paths.len() <= index {
-                                paths.resize(index + 1, None);
-                            }
-                            paths[index] = Some(path);
-                        }
-                        let measure = move |target: &web_sys::Element| {
-                            let measured = target
-                                .dyn_ref::<HtmlElement>()
-                                .map(|el| {
-                                    (if vertical {
-                                        el.offset_height()
-                                    } else {
-                                        el.offset_width()
-                                    }) as f64
-                                })
-                                .filter(|&v| v > 0.0)
-                                .unwrap_or_else(|| {
-                                    let r = target.get_bounding_client_rect();
-                                    if vertical { r.height() } else { r.width() }
-                                });
-                            let mut ts = thumb_sizes_update;
-                            let cur = ts.peek().get(index).copied().unwrap_or(0.0);
-                            if (cur - measured).abs() > 0.01 {
-                                let _ = ts.try_write().map(|mut next| {
-                                    if next.len() <= index {
-                                        next.resize(index + 1, 0.0);
-                                    }
-                                    next[index] = measured;
-                                });
-                            }
-                        };
-                        let resize = if BROWSER {
-                            measure(&raw_el);
-                            let el_clone = raw_el.clone();
-                            Resizes::new(move |_| measure(&el_clone))
-                                .inspect(|obs| obs.observe(&raw_el))
-                        } else {
-                            None
-                        };
-                        let mut guards = thumb_guards_mount.borrow_mut();
-                        if guards.len() <= index {
-                            guards.resize_with(index + 1, || None);
-                        }
-                        guards[index] = Some(ThumbSizeGuard { _resize: resize });
-                    };
-                    let val_text = format_num(val);
-                    let min_text = format_num(min);
-                    let max_text = format_num(max);
-                    rsx! {
+                    let mut guards = thumb_guards_mount.borrow_mut();
+                    if guards.len() <= index {
+                        guards.resize_with(index + 1, || None);
+                    }
+                    guards[index] = Some(ThumbSizeGuard { _resize: resize });
+                };
+                let val_text = format_num(val);
+                let min_text = format_num(min);
+                let max_text = format_num(max);
+                rsx! {
+                    Fragment { key: "{index}",
                         span {
-                            key: "{index}",
                             style: "{wrapper_style}",
                             span {
                                 role: "slider",
@@ -1673,7 +1671,6 @@ pub fn Slider(
                         }
                         if form_control {
                             input {
-                                key: "input-{index}",
                                 r#type: "hidden",
                                 disabled,
                                 name: resolved_name.clone(),
@@ -1683,7 +1680,7 @@ pub fn Slider(
                         }
                     }
                 }
-            }
+            })}
         }
     }
 }

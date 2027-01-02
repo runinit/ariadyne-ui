@@ -945,7 +945,7 @@ struct ParticleRuntime {
     inner: Rc<RefCell<ParticleRuntimeInner>>,
     _resize: Option<dom::Resizes>,
     _parts: Option<dom::Mutations>,
-    _theme: Option<dom::Mutations>,
+    _theme: Option<dom::ThemeObserver>,
 }
 
 impl ParticleRuntime {
@@ -1022,9 +1022,9 @@ impl ParticleRuntime {
             observer.children(host.as_ref());
         }
 
-        let theme = dom::Mutations::new({
+        let theme = Some(dom::ThemeObserver::new(host.as_ref(), {
             let inner = inner.clone();
-            move |_| {
+            move || {
                 let should_wake = if let Ok(mut guard) = inner.try_borrow_mut() {
                     guard.read_palette();
                     guard.playing
@@ -1035,10 +1035,7 @@ impl ParticleRuntime {
                     wake_runtime(&inner);
                 }
             }
-        });
-        if let (Some(observer), Some(root)) = (&theme, dom::root()) {
-            observer.attributes(root.as_ref(), &["data-mode", "data-skin", "style"]);
-        }
+        }));
 
         Some(Self {
             inner,
@@ -1188,7 +1185,7 @@ fn AssemblyParticles(
 
 struct FocusClockGuard {
     timer: Rc<RefCell<Option<timer::Timer>>>,
-    _visibility: Option<dom::Listener>,
+    _visibility: dom::VisibilityChangeGuard,
 }
 
 impl Drop for FocusClockGuard {
@@ -1200,10 +1197,8 @@ impl Drop for FocusClockGuard {
 fn start_focus_clock(tick: Callback<()>) -> FocusClockGuard {
     let slot = Rc::new(RefCell::new(None::<timer::Timer>));
     schedule_focus_tick(slot.clone(), tick);
-    let visibility = dom::document().map(|doc| {
-        dom::listen(&doc, "visibilitychange", move |_: web_sys::Event| {
-            tick.call(());
-        })
+    let visibility = dom::on_visibility_change(move || {
+        tick.call(());
     });
     tick.call(());
     FocusClockGuard {

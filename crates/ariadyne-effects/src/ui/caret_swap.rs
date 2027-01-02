@@ -51,10 +51,10 @@ pub fn CaretSwap(
     let cycle = bounded(duration, 1600.0, 12000.0, 4200.0);
 
     let signature = replay_signature(replay_key, &from_text, &to_text, cycle);
-    let mut key_sig = use_signal(|| signature);
-    if *key_sig.peek() != signature {
-        key_sig.set(signature);
-    }
+    let key_sig = use_signal(|| signature);
+    use_effect(use_reactive(&signature, move |sig| {
+        ariadyne_foundation::hooks::set_if_changed(key_sig, sig);
+    }));
 
     let on_progress = use_callback(move |p: f64| {
         if (*progress.peek() - p).abs() > f64::EPSILON {

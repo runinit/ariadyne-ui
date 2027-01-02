@@ -8,20 +8,24 @@ use crate::{
         animation::{Ease, Transition, bezier},
         browser::{dom::StyleExt, lane::LiveLane},
         choreography::{self, ease::IN_OUT},
-        geometry::js_round,
-        use_choreography, use_loop, use_morph, use_motion_visibility,
+        use_choreography, use_morph, use_motion_visibility,
     },
 };
 use dioxus::{core::AttributeValue, prelude::*};
 use wasm_bindgen::JsCast;
 use web_sys::{Element as DomElement, HtmlElement};
 
+#[cfg_attr(not(test), allow(dead_code))]
 const SHIMMER_DURATION_S: f64 = 2.4;
+#[cfg_attr(not(test), allow(dead_code))]
 const SHIMMER_EASE: Ease = [0.4, 0.0, 0.2, 1.0];
+#[cfg_attr(not(test), allow(dead_code))]
 const PULSE_DURATION_S: f64 = 1.8;
+#[cfg_attr(not(test), allow(dead_code))]
 const INK_DURATION_S: f64 = 3.2;
-const STILL_OPACITY: f64 = 0.18;
+#[cfg_attr(not(test), allow(dead_code))]
 const MIN_OPACITY: f64 = 0.12;
+#[cfg_attr(not(test), allow(dead_code))]
 const PEAK_OPACITY: f64 = 0.5;
 
 /// Visual outline shape of a [`Skeleton`] placeholder.
@@ -78,17 +82,20 @@ impl SkeletonEffect {
 }
 
 /// Progress within a repeating cycle in `[0.0, 1.0)`.
+#[cfg_attr(not(test), allow(dead_code))]
 fn cycle(elapsed_ms: f64, seconds: f64) -> f64 {
     (elapsed_ms.max(0.0) / 1000.0 / seconds).fract()
 }
 
 /// Horizontal sweep offset percentage for the shimmer sheen.
+#[cfg_attr(not(test), allow(dead_code))]
 fn shimmer_x(elapsed_ms: f64) -> f64 {
     let eased = bezier(SHIMMER_EASE, cycle(elapsed_ms, SHIMMER_DURATION_S));
     -100.0 + 200.0 * eased
 }
 
 /// Opacity for the breathing pulse and hatched ink effects.
+#[cfg_attr(not(test), allow(dead_code))]
 fn breath_opacity(elapsed_ms: f64, effect: SkeletonEffect) -> f64 {
     let seconds = if effect == SkeletonEffect::Ink {
         INK_DURATION_S
@@ -107,25 +114,6 @@ fn has_class(attributes: &[Attribute], needle: &str) -> bool {
                 AttributeValue::Text(text) if text.split_whitespace().any(|name| name == needle)
             )
     })
-}
-
-fn paint_sheen_el(sheen: &HtmlElement, elapsed: Option<f64>, effect: SkeletonEffect) {
-    match elapsed {
-        Some(t) if effect == SkeletonEffect::Shimmer => {
-            // Motion passes transform values through `sanitize` (5 decimal places).
-            let x = js_round(shimmer_x(t) * 1e5) / 1e5;
-            sheen.style_to("transform", &format!("translateX({x}%)"));
-            sheen.style_to("opacity", "1");
-        }
-        Some(t) => {
-            sheen.style_to("transform", "none");
-            sheen.style_to("opacity", &breath_opacity(t, effect).to_string());
-        }
-        None => {
-            sheen.style_to("transform", "none");
-            sheen.style_to("opacity", &STILL_OPACITY.to_string());
-        }
-    }
 }
 
 /// Placeholder shape whose sheen sweeps, breathes, or hatches while motion is active.
@@ -149,33 +137,10 @@ pub fn Skeleton(
         }
     }));
 
-    let mut current_effect = use_hook(|| CopyValue::new(effect));
-    current_effect.set(effect);
-    let sheen_el = use_hook(|| CopyValue::new(None::<HtmlElement>));
-
     let morph = use_morph(MorphCategory::Skeleton);
     let (watch, stage) = use_motion_visibility();
     let active =
         use_memo(move || stage().enabled && stage().in_view && !paused() && !paused_by_class());
-    let animate = use_loop(active.into(), move |root, elapsed| {
-        let mut sheen_slot = sheen_el;
-        let cached = sheen_slot.peek().clone();
-        let sheen = match cached {
-            Some(el) if el.is_connected() => Some(el),
-            _ => {
-                let found = root
-                    .query_selector(".v-skel__sheen")
-                    .ok()
-                    .flatten()
-                    .and_then(|el| el.dyn_into::<HtmlElement>().ok());
-                let _ = sheen_slot.try_write().map(|mut slot| *slot = found.clone());
-                found
-            }
-        };
-        if let Some(el) = sheen {
-            paint_sheen_el(&el, elapsed, *current_effect.peek());
-        }
-    });
 
     let class = match variant.class() {
         "" => "v-skel".to_string(),
@@ -193,8 +158,7 @@ pub fn Skeleton(
         "data-animated": is_active.then_some("true"),
         onmounted: move |event: MountedEvent| {
             morph.call(event.clone());
-            watch.call(event.clone());
-            animate.call(event);
+            watch.call(event);
         },
     });
     let merged = merge(vec![base, attributes]);
@@ -203,7 +167,6 @@ pub fn Skeleton(
         span {
             class: "v-skel__sheen",
             "aria-hidden": "true",
-            style: "opacity: 0.18; transform: none;",
         }
     };
     match r#as {

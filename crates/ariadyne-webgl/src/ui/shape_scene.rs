@@ -13,7 +13,7 @@ mod gpu;
 macro_rules! silhouettes {
     ($($shape:ident),*) => {
         /// Silhouettes supported by the scene extruder.
-        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
         #[allow(missing_docs, reason = "variant names describe the silhouettes")]
         pub enum SceneShape { $($shape),* }
 

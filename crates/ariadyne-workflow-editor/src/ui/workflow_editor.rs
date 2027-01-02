@@ -14,6 +14,8 @@ use ariadyne_foundation::{
     attributes::{attributes, merge},
     id::use_instance_id,
 };
+#[cfg(target_arch = "wasm32")]
+use ariadyne_foundation::{hooks::try_set_if_changed, motion::browser::frame};
 use ariadyne_primitives::ui::{
     Alert, AlertBody, AlertDescription, AlertTitle, AlertVariant, Badge, BadgeSize, BadgeVariant,
     Button, ButtonSize, ButtonType, ButtonVariant, Card, CardContent, CardDescription, CardHeader,
@@ -21,6 +23,7 @@ use ariadyne_primitives::ui::{
     Separator, Space, Stack, Textarea,
 };
 use dioxus::prelude::*;
+use std::collections::HashMap;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::JsCast;
 
@@ -102,15 +105,22 @@ fn effective_node_xy(node: &WorkflowNode, preview: &Option<(String, i32, i32)>) 
 
 fn render_edges(
     graph: &WorkflowGraph,
+    node_index: &HashMap<String, usize>,
     preview: &Option<(String, i32, i32)>,
     selected_edge: &Option<String>,
 ) -> Vec<RenderedEdge> {
     let mut rendered = Vec::with_capacity(graph.edges.len());
     for edge in &graph.edges {
-        let Some(src) = graph.node(&edge.from_node) else {
+        let Some(src) = node_index
+            .get(&edge.from_node)
+            .and_then(|&idx| graph.nodes.get(idx))
+        else {
             continue;
         };
-        let Some(dst) = graph.node(&edge.to_node) else {
+        let Some(dst) = node_index
+            .get(&edge.to_node)
+            .and_then(|&idx| graph.nodes.get(idx))
+        else {
             continue;
         };
         let Some(from_xy) = port_anchor_at(src, effective_node_xy(src, preview), &edge.from_port)
@@ -496,54 +506,61 @@ pub fn WorkflowEditor(
     let snapshot_input_id = format!("{uid}-snapshot");
     let e_focus_selector = format!("#{label_input_id}");
 
-    let seed_graph = use_hook(|| match (&graph, initial_graph) {
-        (Some(sig), None) => sig.peek().clone(),
-        (_, Some(init)) => init,
-        (None, None) => WorkflowGraph::sample(),
+    let seed_graph = use_hook(|| {
+        CopyValue::new(match (&graph, initial_graph) {
+            (Some(sig), None) => sig.peek().clone(),
+            (_, Some(init)) => init,
+            (None, None) => WorkflowGraph::sample(),
+        })
     });
-    let initial_node_id = seed_graph.nodes.first().map(|n| n.id.clone());
-    let initial_label = seed_graph
-        .nodes
-        .first()
-        .map(|n| n.label.clone())
-        .unwrap_or_default();
-    let initial_desc = seed_graph
-        .nodes
-        .first()
-        .map(|n| n.description.clone())
-        .unwrap_or_default();
-    let initial_src = seed_graph
-        .output_port_options()
-        .first()
-        .map(|o| o.value.clone())
-        .unwrap_or_default();
-    let initial_dst = seed_graph
-        .input_port_options()
-        .first()
-        .map(|o| o.value.clone())
-        .unwrap_or_default();
-    let initial_snapshot = use_hook(|| encode_snapshot(&seed_graph));
 
-    let local_graph = use_signal(|| seed_graph.clone());
+    let local_graph = use_signal(|| seed_graph.peek().clone());
     let mut graph = graph.unwrap_or(local_graph);
     let mut cfg_on_change = use_hook(|| CopyValue::new(on_change));
     cfg_on_change.set(on_change);
     let mut history = use_signal(WorkflowHistory::new);
-    let mut selected_node = use_signal(|| initial_node_id);
+    let mut selected_node = use_signal(|| seed_graph.peek().nodes.first().map(|n| n.id.clone()));
     let mut selected_edge = use_signal(|| None::<String>);
     let mut pending_port = use_signal(|| None::<(String, String)>);
-    let mut connect_source = use_signal(|| initial_src);
-    let mut connect_target = use_signal(|| initial_dst);
-    let mut label_draft = use_signal(|| initial_label);
-    let mut desc_draft = use_signal(|| initial_desc);
-    let mut snapshot_draft = use_signal(|| initial_snapshot);
+    let mut connect_source = use_signal(|| {
+        seed_graph
+            .peek()
+            .output_port_options()
+            .first()
+            .map(|o| o.value.clone())
+            .unwrap_or_default()
+    });
+    let mut connect_target = use_signal(|| {
+        seed_graph
+            .peek()
+            .input_port_options()
+            .first()
+            .map(|o| o.value.clone())
+            .unwrap_or_default()
+    });
+    let mut label_draft = use_signal(|| {
+        seed_graph
+            .peek()
+            .nodes
+            .first()
+            .map(|n| n.label.clone())
+            .unwrap_or_default()
+    });
+    let mut desc_draft = use_signal(|| {
+        seed_graph
+            .peek()
+            .nodes
+            .first()
+            .map(|n| n.description.clone())
+            .unwrap_or_default()
+    });
+    let mut snapshot_draft = use_signal(|| encode_snapshot(&seed_graph.peek()));
     let mut error_msg = use_signal(|| None::<String>);
     let mut live_status = use_signal(|| {
         "Ready. Select a node, add from the palette, or connect typed ports.".to_string()
     });
     let mut drag_session = use_signal(|| None::<DragSession>);
-    #[cfg_attr(not(target_arch = "wasm32"), allow(unused_mut))]
-    let mut drag_preview = use_signal(|| None::<(String, i32, i32)>);
+    let drag_preview = use_signal(|| None::<(String, i32, i32)>);
 
     let add_node_action = use_callback(move |kind: NodeKind| {
         let before = graph.peek().clone();
@@ -691,10 +708,9 @@ pub fn WorkflowEditor(
         }
     });
 
-    let reset_seed = seed_graph.clone();
     let reset_action = use_callback(move |()| {
         let before = graph.peek().clone();
-        let reset_graph = reset_seed.clone();
+        let reset_graph = seed_graph.peek().clone();
         history.write().push_undo(before);
         let sel = reset_graph.nodes.first().map(|n| n.id.clone());
         let json = encode_snapshot(&reset_graph);
@@ -829,6 +845,10 @@ pub fn WorkflowEditor(
     #[cfg(target_arch = "wasm32")]
     let mut drag_listeners = use_hook(|| CopyValue::new(None::<DragListeners>));
     #[cfg(target_arch = "wasm32")]
+    let mut pending_drag_pos = use_hook(|| CopyValue::new(None::<(f64, f64)>));
+    #[cfg(target_arch = "wasm32")]
+    let mut drag_raf = use_hook(|| CopyValue::new(None::<frame::OnceHandle>));
+    #[cfg(target_arch = "wasm32")]
     let on_drag_move = use_callback(move |(cx, cy): (f64, f64)| {
         let Some(session) = drag_session.peek().clone() else {
             return;
@@ -839,10 +859,12 @@ pub fn WorkflowEditor(
             session.origin_x.saturating_add(dx),
             session.origin_y.saturating_add(dy),
         );
-        drag_preview.set(Some((session.node_id, x, y)));
+        try_set_if_changed(drag_preview, Some((session.node_id, x, y)));
     });
     #[cfg(target_arch = "wasm32")]
     let on_drag_end = use_callback(move |(cx, cy): (f64, f64)| {
+        let _ = drag_raf.try_write().map(|mut slot| *slot = None);
+        let _ = pending_drag_pos.try_write().map(|mut slot| *slot = None);
         let Some(session) = drag_session.peek().clone() else {
             return;
         };
@@ -853,7 +875,7 @@ pub fn WorkflowEditor(
             session.origin_y.saturating_add(dy),
         );
         drag_session.set(None);
-        drag_preview.set(None);
+        try_set_if_changed(drag_preview, None);
         if (final_x, final_y) != (session.origin_x, session.origin_y) {
             let mut next = graph.peek().clone();
             if next.move_node(&session.node_id, final_x, final_y) {
@@ -872,9 +894,11 @@ pub fn WorkflowEditor(
     });
     #[cfg(target_arch = "wasm32")]
     let on_drag_cancel = use_callback(move |()| {
+        let _ = drag_raf.try_write().map(|mut slot| *slot = None);
+        let _ = pending_drag_pos.try_write().map(|mut slot| *slot = None);
         if drag_session.peek().is_some() {
             drag_session.set(None);
-            drag_preview.set(None);
+            try_set_if_changed(drag_preview, None);
             live_status.set("Cancelled node drag.".to_string());
         }
     });
@@ -884,10 +908,16 @@ pub fn WorkflowEditor(
     {
         use_effect(move || {
             if !active_drag() {
+                drag_raf.set(None);
+                pending_drag_pos.set(None);
                 drag_listeners.set(None);
             }
         });
-        use_drop(move || drag_listeners.set(None));
+        use_drop(move || {
+            let _ = drag_raf.try_write().map(|mut slot| *slot = None);
+            let _ = pending_drag_pos.try_write().map(|mut slot| *slot = None);
+            let _ = drag_listeners.try_write().map(|mut slot| *slot = None);
+        });
     }
 
     let on_node_pointer_down = use_callback(move |(node_id, ev): (String, PointerEvent)| {
@@ -915,7 +945,22 @@ pub fn WorkflowEditor(
                     "pointermove",
                     move |ev: web_sys::PointerEvent| {
                         let (cx, cy) = ariadyne_foundation::motion::browser::dom::position(&ev);
-                        on_drag_move.call((cx, cy));
+                        let _ = pending_drag_pos
+                            .try_write()
+                            .map(|mut slot| *slot = Some((cx, cy)));
+                        if drag_raf.try_read().is_ok_and(|slot| slot.is_none()) {
+                            let handle = frame::once(move |_| {
+                                let _ = drag_raf.try_write().map(|mut slot| *slot = None);
+                                let next = pending_drag_pos
+                                    .try_write()
+                                    .ok()
+                                    .and_then(|mut slot| slot.take());
+                                if let Some((px, py)) = next {
+                                    on_drag_move.call((px, py));
+                                }
+                            });
+                            let _ = drag_raf.try_write().map(|mut slot| *slot = Some(handle));
+                        }
                     },
                 ),
                 _up: ariadyne_foundation::motion::browser::dom::listen(
@@ -1115,23 +1160,16 @@ pub fn WorkflowEditor(
         }
     };
 
+    let source_options = use_memo(move || graph.read().output_port_options());
+    let target_options = use_memo(move || graph.read().input_port_options());
     let current_graph = graph();
     let current_history = history();
     let current_selected_node = selected_node();
     let current_selected_edge = selected_edge();
-    let current_pending = pending_port();
-    let current_preview = drag_preview();
     let current_src = connect_source();
     let current_dst = connect_target();
-    let source_options = current_graph.output_port_options();
-    let target_options = current_graph.input_port_options();
-    let rendered_edges = render_edges(&current_graph, &current_preview, &current_selected_edge);
-    let rendered_nodes = render_nodes(
-        &current_graph,
-        &current_preview,
-        &current_selected_node,
-        &current_pending,
-    );
+    let source_options = source_options();
+    let target_options = target_options();
     let rendered_edge_list = render_edge_list(&current_graph, &current_selected_edge);
     let node_count = current_graph.nodes.len();
     let edge_count = current_graph.edges.len();
@@ -1300,46 +1338,16 @@ pub fn WorkflowEditor(
 
             // Workspace: canvas + inspector sidebar
             div { class: "wf-ed-workspace",
-                div {
-                    class: "wf-ed-canvas",
-                    "data-slot": "workflow-editor-canvas",
-                    "data-testid": "wf-ed-canvas",
-                    tabindex: "0",
-                    role: "region",
-                    aria_label: "{canvas_aria_label}",
-                    div {
-                        class: "wf-ed-stage",
-                        style: "width:{CANVAS_WIDTH}px;height:{CANVAS_HEIGHT}px;",
-                        svg {
-                            class: "wf-ed-edges",
-                            width: "{CANVAS_WIDTH}",
-                            height: "{CANVAS_HEIGHT}",
-                            view_box: "0 0 {CANVAS_WIDTH} {CANVAS_HEIGHT}",
-                            "aria-hidden": "true",
-                            "focusable": "false",
-                            for edge in rendered_edges {
-                                path {
-                                    key: "{edge.id}",
-                                    class: if edge.selected { "wf-ed-edge is-selected" } else { "wf-ed-edge" },
-                                    "data-slot": "workflow-editor-edge",
-                                    "data-edge-id": "{edge.id}",
-                                    "data-from": "{edge.from}",
-                                    "data-to": "{edge.to}",
-                                    d: "{edge.path}",
-                                }
-                            }
-                        }
-
-                        for node in rendered_nodes {
-                            WorkflowNodeCard {
-                                key: "{node.id}",
-                                node,
-                                on_pointer_down: on_node_pointer_down,
-                                on_select: on_node_select,
-                                on_port_activate,
-                            }
-                        }
-                    }
+                WorkflowCanvas {
+                    graph,
+                    drag_preview,
+                    selected_node,
+                    selected_edge,
+                    pending_port,
+                    canvas_aria_label,
+                    on_pointer_down: on_node_pointer_down,
+                    on_select: on_node_select,
+                    on_port_activate,
                 }
 
                 aside { class: "wf-ed-sidebar", aria_label: "Node inspector and connections",
@@ -1507,6 +1515,93 @@ pub fn WorkflowEditor(
                                 "Shortcuts (when focus is outside text fields): 1–5 add nodes · [ / ] select · Arrows move (Shift for 48px) · C connect · E edit label · Delete remove · Ctrl/Cmd+Z undo · Ctrl/Cmd+Shift+Z or Ctrl+Y redo · Esc clear."
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn WorkflowCanvas(
+    graph: Signal<WorkflowGraph>,
+    drag_preview: Signal<Option<(String, i32, i32)>>,
+    selected_node: Signal<Option<String>>,
+    selected_edge: Signal<Option<String>>,
+    pending_port: Signal<Option<(String, String)>>,
+    canvas_aria_label: String,
+    on_pointer_down: EventHandler<(String, PointerEvent)>,
+    on_select: EventHandler<String>,
+    on_port_activate: EventHandler<(String, String, PortDir)>,
+) -> Element {
+    let node_index = use_memo(move || {
+        graph
+            .read()
+            .nodes
+            .iter()
+            .enumerate()
+            .map(|(idx, node)| (node.id.clone(), idx))
+            .collect::<HashMap<String, usize>>()
+    });
+    let current_graph = graph.read();
+    let current_index = node_index.read();
+    let current_preview = drag_preview();
+    let current_selected_node = selected_node();
+    let current_selected_edge = selected_edge();
+    let current_pending = pending_port();
+    let rendered_edges = render_edges(
+        &current_graph,
+        &current_index,
+        &current_preview,
+        &current_selected_edge,
+    );
+    let rendered_nodes = render_nodes(
+        &current_graph,
+        &current_preview,
+        &current_selected_node,
+        &current_pending,
+    );
+    drop(current_index);
+    drop(current_graph);
+
+    rsx! {
+        div {
+            class: "wf-ed-canvas",
+            "data-slot": "workflow-editor-canvas",
+            "data-testid": "wf-ed-canvas",
+            tabindex: "0",
+            role: "region",
+            aria_label: "{canvas_aria_label}",
+            div {
+                class: "wf-ed-stage",
+                style: "width:{CANVAS_WIDTH}px;height:{CANVAS_HEIGHT}px;",
+                svg {
+                    class: "wf-ed-edges",
+                    width: "{CANVAS_WIDTH}",
+                    height: "{CANVAS_HEIGHT}",
+                    view_box: "0 0 {CANVAS_WIDTH} {CANVAS_HEIGHT}",
+                    "aria-hidden": "true",
+                    "focusable": "false",
+                    for edge in rendered_edges {
+                        path {
+                            key: "{edge.id}",
+                            class: if edge.selected { "wf-ed-edge is-selected" } else { "wf-ed-edge" },
+                            "data-slot": "workflow-editor-edge",
+                            "data-edge-id": "{edge.id}",
+                            "data-from": "{edge.from}",
+                            "data-to": "{edge.to}",
+                            d: "{edge.path}",
+                        }
+                    }
+                }
+
+                for node in rendered_nodes {
+                    WorkflowNodeCard {
+                        key: "{node.id}",
+                        node,
+                        on_pointer_down,
+                        on_select,
+                        on_port_activate,
                     }
                 }
             }

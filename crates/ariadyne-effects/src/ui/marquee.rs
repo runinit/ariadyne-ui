@@ -8,6 +8,7 @@ use crate::{
     controlled::use_controlled,
     motion::{use_behaviour, use_guidance_motion},
 };
+use ariadyne_foundation::hooks::{set_if_changed, try_set_if_changed};
 use dioxus::prelude::*;
 use std::{
     cell::{Cell, RefCell},
@@ -170,10 +171,10 @@ pub fn Marquee(
     let id = crate::id::use_instance_id("cojeev-marquee");
     let (watch, guidance) = use_guidance_motion();
     let (manual, set_manual) = use_controlled(paused, default_paused, on_paused_change);
-    let mut hovered = use_signal(|| false);
-    let mut focused = use_signal(|| false);
-    let mut content_focused = use_signal(|| false);
-    let mut interactive = use_signal(|| false);
+    let hovered = use_signal(|| false);
+    let focused = use_signal(|| false);
+    let content_focused = use_signal(|| false);
+    let interactive = use_signal(|| false);
     let mut layout = use_signal(|| None::<Rc<browser::Layout>>);
     let right = direction == MarqueeDirection::Right;
     let projected = presentation == MarqueePresentation::Depth;
@@ -187,23 +188,30 @@ pub fn Marquee(
     });
     let active_layout = use_hook(|| Rc::new(RefCell::new(None::<Rc<browser::Layout>>)));
     let focus = use_callback(move |(inside, content): (bool, bool)| {
-        let _ = focused.try_write().map(|mut v| *v = inside);
-        let _ = content_focused.try_write().map(|mut v| *v = content);
+        try_set_if_changed(focused, inside);
+        try_set_if_changed(content_focused, content);
     });
     let state_for_measure = state.clone();
     let settings_for_measure = live_settings.clone();
     let active_for_measure = active_layout.clone();
     let measured = use_callback(move |next: browser::Layout| {
-        if interactive.try_read().is_ok_and(|v| *v != next.interactive) {
-            let _ = interactive.try_write().map(|mut v| *v = next.interactive);
-        }
+        try_set_if_changed(interactive, next.interactive);
         let next = Rc::new(next);
         next.paint(
             state_for_measure.get().phase,
             settings_for_measure.get().amount,
         );
         *active_for_measure.borrow_mut() = Some(next.clone());
-        let _ = layout.try_write().map(|mut v| *v = Some(next));
+        let same_metrics = layout.try_read().is_ok_and(|cur| {
+            cur.as_ref().is_some_and(|prev| {
+                prev.period.to_bits() == next.period.to_bits()
+                    && prev.width.to_bits() == next.width.to_bits()
+                    && prev.interactive == next.interactive
+            })
+        });
+        if !same_metrics {
+            let _ = layout.try_write().map(|mut v| *v = Some(next));
+        }
     });
     let mount = use_behaviour(move |root| browser::observe(root, measured, focus));
     let period = layout.read().as_ref().map_or(0., |l| l.period);
@@ -331,10 +339,12 @@ pub fn Marquee(
         aria_labelledby: labelledby,
         onpointerenter: move |event: PointerEvent| {
             if event.default_action_enabled() && event.data().pointer_type() != "touch" {
-                hovered.set(true);
+                set_if_changed(hovered, true);
             }
         },
-        onpointerleave: move |_| hovered.set(false),
+        onpointerleave: move |_| {
+            set_if_changed(hovered, false);
+        },
         onmounted: move |event: MountedEvent| {
             watch.call(event.clone());
             mount.call(event);
@@ -384,13 +394,13 @@ pub fn Marquee(
                 div { "data-slot": "marquee-stage",
                     div { "data-slot": "marquee-track",
                         for position in ["before-outer", "before"] {
-                            ul { "data-slot": "marquee-copy", "data-copy-position": position, "aria-hidden": "true", inert: true }
+                            ul { key: "{position}", "data-slot": "marquee-copy", "data-copy-position": position, "aria-hidden": "true", inert: true }
                         }
                         ul { "data-slot": "marquee-content",
-                            for item in items { li { {item} } }
+                            for (idx, item) in items.into_iter().enumerate() { li { key: "{idx}", {item} } }
                         }
                         for position in ["after", "after-outer"] {
-                            ul { "data-slot": "marquee-copy", "data-copy-position": position, "aria-hidden": "true", inert: true }
+                            ul { key: "{position}", "data-slot": "marquee-copy", "data-copy-position": position, "aria-hidden": "true", inert: true }
                         }
                     }
                 }
@@ -444,36 +454,41 @@ mod browser {
         pub width: f64,
         pub interactive: bool,
         track: HtmlElement,
+        track_style: RefCell<dom::CachedStyle>,
         positions: Vec<(HtmlElement, f64)>,
+        item_styles: RefCell<Vec<dom::CachedStyle>>,
         had_depth: Cell<bool>,
     }
 
     impl Layout {
         pub fn paint(&self, phase: f64, amount: f64) {
             let offset = 2. * self.period + phase;
-            self.track.style_to(
+            self.track_style.borrow_mut().set_el(
+                &self.track,
                 "--marquee-transform",
                 &format!("translate3d({}px, 0, 0)", -offset),
             );
             if amount <= 0. {
                 if self.had_depth.replace(false) {
-                    for (item, _) in &self.positions {
-                        item.style_to("--marquee-item-filter", "none");
-                        item.style_to("--marquee-item-opacity", "1");
+                    let mut styles = self.item_styles.borrow_mut();
+                    for ((item, _), cache) in self.positions.iter().zip(styles.iter_mut()) {
+                        cache.set_el(item, "--marquee-item-filter", "none");
+                        cache.set_el(item, "--marquee-item-opacity", "1");
                     }
                 }
                 return;
             }
             self.had_depth.set(true);
-            for (item, midpoint) in &self.positions {
+            let mut styles = self.item_styles.borrow_mut();
+            for ((item, midpoint), cache) in self.positions.iter().zip(styles.iter_mut()) {
                 let (blur, opacity) = marquee_depth(midpoint - offset, self.width, amount);
                 let filter = if blur > 0. {
                     format!("blur({blur:.2}px)")
                 } else {
                     "none".into()
                 };
-                item.style_to("--marquee-item-filter", &filter);
-                item.style_to("--marquee-item-opacity", &opacity.to_string());
+                cache.set_el(item, "--marquee-item-filter", &filter);
+                cache.set_el(item, "--marquee-item-opacity", &opacity.to_string());
             }
         }
 
@@ -572,11 +587,16 @@ mod browser {
                     positions.push((item, midpoint));
                 }
             }
+            let item_styles = (0..positions.len())
+                .map(|_| dom::CachedStyle::new())
+                .collect();
             Layout {
                 period,
                 width,
                 track: self.track.clone(),
+                track_style: RefCell::new(dom::CachedStyle::new()),
                 positions,
+                item_styles: RefCell::new(item_styles),
                 interactive: list.query_selector(INTERACTIVE).ok().flatten().is_some(),
                 had_depth: Cell::new(true),
             }

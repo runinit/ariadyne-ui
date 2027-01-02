@@ -61,23 +61,10 @@ pub fn ColorSwatchPicker(
     dir: Option<Direction>,
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
 ) -> Element {
-    let is_uncontrolled = value.is_uncontrolled();
-    let mut prop_sync = use_signal(|| value.clone());
-    if *prop_sync.peek() != value {
-        prop_sync.set(value);
-    }
-    let group_hex = use_memo(move || {
-        let color = match &*prop_sync.read() {
-            Controlled::Uncontrolled => None,
-            Controlled::Signal(source) => source(),
-            Controlled::Value(color) => *color,
-        };
-        color.map(Rgb::to_hex)
-    });
-    let group_value = if is_uncontrolled {
-        Controlled::Uncontrolled
-    } else {
-        Controlled::signal(group_hex)
+    let group_value = match &value {
+        Controlled::Uncontrolled => Controlled::Uncontrolled,
+        Controlled::Signal(source) => Controlled::Value(source().map(Rgb::to_hex)),
+        Controlled::Value(color) => Controlled::Value(color.map(Rgb::to_hex)),
     };
     let base = attributes!(div {
         class: "v-color-swatch-picker",

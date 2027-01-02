@@ -15,6 +15,7 @@ use crate::{
     motion::{BROWSER, use_motion_visibility},
     ui::reference_text::graphemes,
 };
+use ariadyne_foundation::hooks::set_if_changed;
 use dioxus::prelude::*;
 #[cfg(target_arch = "wasm32")]
 use std::{cell::RefCell, rc::Rc};
@@ -269,7 +270,37 @@ mod wasm {
     use std::cell::Cell;
     use wasm_bindgen::JsValue;
 
-    /// Measures wrapped lines inside a plain-text element via `Range::get_client_rects()`.
+    struct GraphemeSpan {
+        start: usize,
+        end: usize,
+        utf16_start: u32,
+        utf16_end: u32,
+        is_newline: bool,
+        is_ws: bool,
+    }
+
+    fn grapheme_top(range: &web_sys::Range, node: &web_sys::Node, span: &GraphemeSpan) -> f64 {
+        let _ = range.set_start(node, span.utf16_start);
+        let _ = range.set_end(node, span.utf16_end);
+        let mut best: Option<web_sys::DomRect> = None;
+        let mut best_area = -1.0_f64;
+        if let Some(rects) = range.get_client_rects() {
+            for idx in 0..rects.length() {
+                if let Some(rect) = rects.item(idx) {
+                    let area = rect.width() * rect.height();
+                    if area > best_area {
+                        best_area = area;
+                        best = Some(rect);
+                    }
+                }
+            }
+        }
+        let rect = best.unwrap_or_else(|| range.get_bounding_client_rect());
+        rect.top() + rect.height() / 2.0
+    }
+
+    /// Measures wrapped lines inside a plain-text element by checking word boundaries first and
+    /// binary-searching only the segment containing each line wrap (`O(lines * log N)`).
     pub(super) fn measure_text_lines(element: &HtmlElement, text: &str) -> Option<Vec<TextLine>> {
         if text.is_empty() {
             return Some(Vec::new());
@@ -280,7 +311,7 @@ mod wasm {
         }
         let doc = dom::document()?;
         let range = doc.create_range().ok()?;
-        let style = dom::window().and_then(|w| w.get_computed_style(element).ok().flatten());
+        let style = dom::computed_style(element);
         let line_height = style
             .as_ref()
             .and_then(|s| s.get_property_value("line-height").ok())
@@ -294,46 +325,118 @@ mod wasm {
                     .unwrap_or(16.0)
                     * 1.2
             });
+        let tolerance = (line_height * 0.45).max(4.0);
 
-        let mut units = Vec::new();
+        let mut spans = Vec::new();
         let mut byte_offset = 0usize;
         let mut utf16_offset = 0u32;
         for segment in graphemes(text) {
-            if units.len() >= TEXT_LINE_LIMIT {
+            if spans.len() >= TEXT_LINE_LIMIT {
                 return None;
             }
             let seg_bytes = segment.len();
             let seg_utf16 = segment.encode_utf16().count() as u32;
-            let _ = range.set_start(&node, utf16_offset);
-            let _ = range.set_end(&node, utf16_offset + seg_utf16);
-
-            let mut best: Option<web_sys::DomRect> = None;
-            let mut best_area = -1.0_f64;
-            if let Some(rects) = range.get_client_rects() {
-                for idx in 0..rects.length() {
-                    if let Some(rect) = rects.item(idx) {
-                        let area = rect.width() * rect.height();
-                        if area > best_area {
-                            best_area = area;
-                            best = Some(rect);
-                        }
-                    }
-                }
-            }
-            let rect = best.unwrap_or_else(|| range.get_bounding_client_rect());
-            units.push(MeasuredGrapheme {
+            spans.push(GraphemeSpan {
                 start: byte_offset,
                 end: byte_offset + seg_bytes,
-                top: rect.top() + rect.height() / 2.0,
+                utf16_start: utf16_offset,
+                utf16_end: utf16_offset + seg_utf16,
+                is_newline: segment.contains('\n'),
+                is_ws: segment.chars().all(char::is_whitespace),
             });
             byte_offset += seg_bytes;
             utf16_offset += seg_utf16;
         }
-        Some(group_text_lines(
-            text,
-            &units,
-            (line_height * 0.45).max(4.0),
-        ))
+
+        let mut lines = Vec::new();
+        let mut line_byte_start = 0usize;
+        let mut p_start = 0usize;
+        while p_start < spans.len() {
+            let p_end = spans[p_start..]
+                .iter()
+                .position(|s| s.is_newline)
+                .map_or(spans.len(), |rel| p_start + rel);
+
+            if p_start < p_end {
+                let mut cur = p_start;
+                while cur < p_end {
+                    let cur_top = grapheme_top(&range, &node, &spans[cur]);
+                    let last = p_end - 1;
+                    if cur == last
+                        || (grapheme_top(&range, &node, &spans[last]) - cur_top).abs() <= tolerance
+                    {
+                        break;
+                    }
+                    let mut word_ends = Vec::new();
+                    let mut i = cur + 1;
+                    while i < p_end {
+                        if !spans[i].is_ws && (i + 1 == p_end || spans[i + 1].is_ws) {
+                            word_ends.push(i);
+                        }
+                        i += 1;
+                    }
+                    let (mut lo, mut hi) = (cur + 1, last);
+                    if !word_ends.is_empty() {
+                        let mut w_lo = 0usize;
+                        let mut w_hi = word_ends.len();
+                        while w_lo < w_hi {
+                            let w_mid = w_lo + (w_hi - w_lo) / 2;
+                            let probe = word_ends[w_mid];
+                            if (grapheme_top(&range, &node, &spans[probe]) - cur_top).abs()
+                                > tolerance
+                            {
+                                w_hi = w_mid;
+                            } else {
+                                w_lo = w_mid + 1;
+                            }
+                        }
+                        if w_lo > 0 {
+                            lo = word_ends[w_lo - 1] + 1;
+                        }
+                        if w_lo < word_ends.len() {
+                            hi = word_ends[w_lo];
+                        }
+                    }
+                    while lo < hi {
+                        let mid = lo + (hi - lo) / 2;
+                        if (grapheme_top(&range, &node, &spans[mid]) - cur_top).abs() > tolerance {
+                            hi = mid;
+                        } else {
+                            lo = mid + 1;
+                        }
+                    }
+                    let brk_byte = spans[lo].start;
+                    lines.push(TextLine {
+                        text: text[line_byte_start..brk_byte].to_string(),
+                        start: line_byte_start,
+                        end: brk_byte,
+                    });
+                    line_byte_start = brk_byte;
+                    cur = lo;
+                }
+            }
+
+            if p_end < spans.len() {
+                let nl = &spans[p_end];
+                lines.push(TextLine {
+                    text: text[line_byte_start..nl.start].to_string(),
+                    start: line_byte_start,
+                    end: nl.start,
+                });
+                line_byte_start = nl.end;
+                p_start = p_end + 1;
+            } else {
+                p_start = p_end;
+            }
+        }
+        if line_byte_start < text.len() || !lines.is_empty() {
+            lines.push(TextLine {
+                text: text[line_byte_start..].to_string(),
+                start: line_byte_start,
+                end: text.len(),
+            });
+        }
+        Some(lines)
     }
 
     fn parse_px(raw: &str) -> Option<f64> {
@@ -367,13 +470,16 @@ mod wasm {
         .join("|")
     }
 
+    const REVEAL_ANCESTOR_ATTRS: &[&str] = &["style", "class", "dir", "lang", "data-theme"];
+
     pub(super) struct LineObserverGuard {
         alive: Rc<Cell<bool>>,
         pending: Rc<RefCell<Option<frame::Ticker>>>,
         _resize: Option<dom::Resizes>,
-        _mutations: Option<dom::Mutations>,
+        _mutations: Option<dom::AncestorWatch>,
         _window_resize: Option<dom::Listener>,
         _fonts_loadingdone: Option<dom::Listener>,
+        _fonts_ready: dom::FontsReadyGuard,
     }
 
     impl Drop for LineObserverGuard {
@@ -453,30 +559,10 @@ mod wasm {
             observer.observe(&measure);
         }
 
-        let mutations = dom::Mutations::new({
+        let mutations = dom::AncestorWatch::new(&element, None, REVEAL_ANCESTOR_ATTRS, {
             let schedule = Rc::clone(&schedule);
-            move |_| schedule(false)
+            move || schedule(false)
         });
-        if let Some(observer) = &mutations {
-            let doc_root = dom::root();
-            let full = &["style", "class", "dir", "lang", "data-theme"];
-            let ancestor_attrs = &full[1..];
-            let mut cursor: Option<web_sys::Element> = Some(element.clone().into());
-            let mut is_self = true;
-            while let Some(el) = cursor {
-                let is_root = doc_root.as_ref().is_some_and(|r| **r == el);
-                observer.attributes(
-                    &el,
-                    if is_self || is_root {
-                        full
-                    } else {
-                        ancestor_attrs
-                    },
-                );
-                is_self = false;
-                cursor = el.parent_element();
-            }
-        }
 
         let fonts_loadingdone = dom::document().and_then(|doc| {
             let fonts = js_sys::Reflect::get(&doc, &JsValue::from_str("fonts")).ok()?;
@@ -491,12 +577,9 @@ mod wasm {
             ))
         });
 
-        let alive_fonts = Rc::clone(&alive);
         let schedule_fonts = Rc::clone(&schedule);
-        dom::on_fonts_ready(move || {
-            if alive_fonts.get() {
-                schedule_fonts(true);
-            }
+        let fonts_ready = dom::on_fonts_ready_guard(move || {
+            schedule_fonts(true);
         });
 
         let window_resize = dom::window().map(|w| {
@@ -515,6 +598,7 @@ mod wasm {
             _mutations: mutations,
             _window_resize: window_resize,
             _fonts_loadingdone: fonts_loadingdone,
+            _fonts_ready: fonts_ready,
         })
     }
 
@@ -708,26 +792,21 @@ pub fn TextReveal(
     let (visibility_mount, stage) = use_motion_visibility();
     let mut host_el = use_signal(|| None::<web_sys::HtmlElement>);
     let mut line_result = use_signal(|| None::<LineMeasurement>);
-    let mut variant_sig = use_signal(|| variant);
-    if *variant_sig.peek() != variant {
-        variant_sig.set(variant);
-    }
-    let mut split_sig = use_signal(|| split);
-    if *split_sig.peek() != split {
-        split_sig.set(split);
-    }
-    let mut stagger_sig = use_signal(|| stagger);
-    if *stagger_sig.peek() != stagger {
-        stagger_sig.set(stagger);
-    }
-    let mut direction_sig = use_signal(|| direction);
-    if *direction_sig.peek() != direction {
-        direction_sig.set(direction);
-    }
-    let mut duration_sig = use_signal(|| duration);
-    if *duration_sig.peek() != duration {
-        duration_sig.set(duration);
-    }
+    let variant_sig = use_signal(|| variant);
+    let split_sig = use_signal(|| split);
+    let stagger_sig = use_signal(|| stagger);
+    let direction_sig = use_signal(|| direction);
+    let duration_sig = use_signal(|| duration);
+    use_effect(use_reactive(
+        (&variant, &split, &stagger, &direction, &duration),
+        move |(variant, split, stagger, direction, duration)| {
+            set_if_changed(variant_sig, variant);
+            set_if_changed(split_sig, split);
+            set_if_changed(stagger_sig, stagger);
+            set_if_changed(direction_sig, direction);
+            set_if_changed(duration_sig, duration);
+        },
+    ));
 
     let on_line_result = use_callback(move |next: LineMeasurement| {
         if line_result.peek().as_ref() != Some(&next) {
@@ -811,11 +890,11 @@ pub fn TextReveal(
             BROWSER,
             &mut host_el,
             &mut line_result,
-            &mut variant_sig,
-            &mut split_sig,
-            &mut stagger_sig,
-            &mut direction_sig,
-            &mut duration_sig,
+            variant_sig,
+            split_sig,
+            stagger_sig,
+            direction_sig,
+            duration_sig,
             on_line_result,
             replay_key,
             stagger,

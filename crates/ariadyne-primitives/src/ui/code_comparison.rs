@@ -18,6 +18,12 @@ impl Line {
     }
 
     fn render(&self) -> Element {
+        let key = match (self.old, self.new) {
+            (Some(o), Some(n)) => format!("u-{o}-{n}"),
+            (Some(o), None) => format!("r-{o}"),
+            (None, Some(n)) => format!("a-{n}"),
+            (None, None) => "x".to_owned(),
+        };
         let (change, sign) = match (self.old, self.new) {
             (None, _) => ("added", "+"),
             (_, None) => ("removed", "−"),
@@ -29,7 +35,7 @@ impl Line {
             .strip_suffix("\r\n")
             .unwrap_or_else(|| self.text.trim_end_matches('\n'));
         rsx! {
-            tr { "data-change": change,
+            tr { key: "{key}", "data-change": change,
                 td { if let Some(number) = self.old { "{number}" } }
                 td { if let Some(number) = self.new { "{number}" } }
                 td {
@@ -188,9 +194,7 @@ pub fn CodeComparison(
                         th { scope: "col", "Source" }
                     } }
                     tbody {
-                        for line in lines.iter().filter(|line| !filtered || !line.unchanged()) {
-                            {line.render()}
-                        }
+                        {lines.iter().filter(|line| !filtered || !line.unchanged()).map(Line::render)}
                     }
                 }
             }

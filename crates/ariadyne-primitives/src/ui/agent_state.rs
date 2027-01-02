@@ -12,14 +12,14 @@ use dioxus::prelude::*;
 #[cfg(target_arch = "wasm32")]
 use crate::motion::browser::{dom, frame, lane::LiveLane};
 #[cfg(target_arch = "wasm32")]
-use std::{cell::RefCell, rc::Rc};
-#[cfg(target_arch = "wasm32")]
-use wasm_bindgen::{JsCast, JsValue, closure::Closure};
-#[cfg(target_arch = "wasm32")]
-use web_sys::{
-    Element as WebElement, HtmlElement, IntersectionObserver, IntersectionObserverEntry,
-    IntersectionObserverInit,
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
 };
+#[cfg(target_arch = "wasm32")]
+use wasm_bindgen::JsCast;
+#[cfg(target_arch = "wasm32")]
+use web_sys::{Element as WebElement, HtmlElement};
 
 const SILHOUETTE_IDLE: &str = "M90 24C116 17 151 32 153 60C157 84 139 96 124 116C111 135 81 141 59 126C34 113 22 85 32 61C43 36 65 31 90 24Z";
 const SILHOUETTE_THINKING: &str = "M90 18C120 27 132 19 148 51C163 78 141 92 135 116C127 146 94 137 68 129C40 123 18 98 30 70C40 48 66 7 90 18Z";
@@ -232,47 +232,7 @@ fn format_fold_transform(x: f64, rotate: f64) -> String {
 }
 
 #[cfg(target_arch = "wasm32")]
-struct ViewObserver {
-    observer: IntersectionObserver,
-    _closure: Closure<dyn FnMut(js_sys::Array)>,
-}
-
-#[cfg(target_arch = "wasm32")]
-impl ViewObserver {
-    fn new(
-        target: &WebElement,
-        margin: &str,
-        mut on_change: impl FnMut(bool) + 'static,
-    ) -> Option<Self> {
-        let closure = Closure::<dyn FnMut(js_sys::Array)>::new(move |entries: js_sys::Array| {
-            if let Some(entry) = entries
-                .iter()
-                .last()
-                .and_then(|item| item.dyn_into::<IntersectionObserverEntry>().ok())
-            {
-                on_change(entry.is_intersecting());
-            }
-        });
-        let options = IntersectionObserverInit::new();
-        options.set_root_margin(margin);
-        options.set_threshold(&JsValue::from_f64(0.0));
-        let observer =
-            IntersectionObserver::new_with_options(closure.as_ref().unchecked_ref(), &options)
-                .ok()?;
-        observer.observe(target);
-        Some(Self {
-            observer,
-            _closure: closure,
-        })
-    }
-}
-
-#[cfg(target_arch = "wasm32")]
-impl Drop for ViewObserver {
-    fn drop(&mut self) {
-        self.observer.disconnect();
-    }
-}
+const ACTIVE_FRAME_STEP_MS: f64 = 1000.0 / 30.0;
 
 #[cfg(target_arch = "wasm32")]
 struct ShownState {
@@ -356,15 +316,27 @@ fn drive_svg(
         let shown = shown.clone();
         let alternate = status.alternate_silhouette();
         let duration_ms = status.cycle_duration_ms();
-        let ticker = frame::repeat(move |elapsed| {
+        let last_tick = Cell::new(None::<f64>);
+        let ticker = frame::repeat_decorative(move |elapsed| {
+            if let Some(prev) = last_tick.get()
+                && elapsed >= prev
+                && elapsed - prev < ACTIVE_FRAME_STEP_MS
+            {
+                return;
+            }
+            last_tick.set(Some(elapsed));
             let d = sample_path_cycle(contour, alternate, elapsed, duration_ms);
             let (x, rotate) = sample_fold_cycle(elapsed);
-            targets.apply_path(&d);
-            targets.apply_fold(x, rotate);
             let mut state = shown.borrow_mut();
-            state.d = d;
-            state.x = x;
-            state.rotate = rotate;
+            if state.d != d {
+                targets.apply_path(&d);
+                state.d = d;
+            }
+            if (state.x - x).abs() >= 1e-4 || (state.rotate - rotate).abs() >= 1e-4 {
+                targets.apply_fold(x, rotate);
+                state.x = x;
+                state.rotate = rotate;
+            }
         });
         return AnimationDriver::Active(ticker);
     }
@@ -374,12 +346,16 @@ fn drive_svg(
         (state.d.clone(), state.x, state.rotate)
     };
     if choreography.quiet || !visible || !in_view {
-        targets.apply_path(contour);
-        targets.apply_fold(0.0, 0.0);
         let mut state = shown.borrow_mut();
-        state.d = contour.to_string();
-        state.x = 0.0;
-        state.rotate = 0.0;
+        if state.d != contour {
+            targets.apply_path(contour);
+            state.d = contour.to_string();
+        }
+        if state.x != 0.0 || state.rotate != 0.0 {
+            targets.apply_fold(0.0, 0.0);
+            state.x = 0.0;
+            state.rotate = 0.0;
+        }
         return AnimationDriver::Idle;
     }
 
@@ -395,13 +371,14 @@ fn drive_svg(
             } else {
                 shapes::blend(&from_d, &target_d, percent / 100.0)
             };
-            targets_d.apply_path(&d);
-            shown_d.borrow_mut().d = d;
+            let mut state = shown_d.borrow_mut();
+            if state.d != d {
+                targets_d.apply_path(&d);
+                state.d = d;
+            }
         });
         lane.to(100.0, choreography.transition, || {});
         lanes.push(lane);
-    } else {
-        targets.apply_path(contour);
     }
 
     if from_x.abs() >= 1e-6 {
@@ -447,9 +424,6 @@ fn drive_svg(
 
 #[cfg(not(target_arch = "wasm32"))]
 struct AnimationDriver;
-
-#[cfg(not(target_arch = "wasm32"))]
-struct ViewObserver;
 
 #[cfg(not(target_arch = "wasm32"))]
 #[derive(Clone, Copy)]
@@ -515,10 +489,8 @@ pub fn AgentState(
     let mut _visibility_listener = use_hook(|| {
         #[cfg(target_arch = "wasm32")]
         {
-            CopyValue::new(dom::document().map(|doc| {
-                dom::listen(&doc, "visibilitychange", move |_: web_sys::Event| {
-                    on_visible_change.call(!dom::hidden());
-                })
+            CopyValue::new(dom::on_visibility_change(move || {
+                on_visible_change.call(!dom::hidden());
             }))
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -533,7 +505,10 @@ pub fn AgentState(
     #[cfg(not(target_arch = "wasm32"))]
     let host = use_signal(|| None::<()>);
 
-    let mut _view_observer = use_hook(|| CopyValue::new(None::<ViewObserver>));
+    #[cfg(target_arch = "wasm32")]
+    let mut _view_observer = use_hook(|| CopyValue::new(None::<dom::Visibility>));
+    #[cfg(not(target_arch = "wasm32"))]
+    let _view_observer = use_hook(|| CopyValue::new(None::<()>));
     let mut _driver = use_hook(|| CopyValue::new(None::<AnimationDriver>));
 
     let first_contour = use_hook(|| status.silhouette());
@@ -573,9 +548,14 @@ pub fn AgentState(
                 .downcast::<WebElement>()
                 .map(|el| el.clone().unchecked_into::<HtmlElement>());
             if let Some(ref element) = el {
-                _view_observer.set(ViewObserver::new(element, "40px", move |next| {
-                    on_view_change.call(next);
-                }));
+                _view_observer.set(dom::Visibility::with_margin(
+                    element.as_ref(),
+                    0.0,
+                    "40px",
+                    move |next| {
+                        on_view_change.call(next);
+                    },
+                ));
             }
             host.set(el);
         }

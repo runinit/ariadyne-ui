@@ -81,12 +81,12 @@ fn is_default_prevented(event: &MouseEvent) -> bool {
 #[cfg(target_arch = "wasm32")]
 mod browser {
     use super::HtmlElement;
+    use crate::motion::browser::dom::Resizes;
     use js_sys::Array;
     use std::{cell::RefCell, rc::Rc};
     use wasm_bindgen::{JsCast, JsValue, closure::Closure};
     use web_sys::{
-        Element, MutationObserver, MutationObserverInit, ResizeObserver, ScrollBehavior,
-        ScrollToOptions,
+        Element, MutationObserver, MutationObserverInit, ScrollBehavior, ScrollToOptions,
     };
 
     pub(super) fn read_f64_prop(el: &Element, name: &str, fallback: i32) -> f64 {
@@ -104,8 +104,7 @@ mod browser {
     }
 
     pub(super) struct ObserveGuard {
-        resize: Option<ResizeObserver>,
-        _resize_closure: Option<Closure<dyn FnMut(Array)>>,
+        _resize: Rc<Option<Resizes>>,
         mutation: Option<MutationObserver>,
         _mutation_closure: Option<Closure<dyn FnMut(Array)>>,
     }
@@ -115,30 +114,46 @@ mod browser {
             if let Some(observer) = &self.mutation {
                 observer.disconnect();
             }
-            if let Some(observer) = &self.resize {
-                observer.disconnect();
-            }
         }
     }
 
     pub(super) fn observe_content(el: &HtmlElement, follow: Rc<dyn Fn()>) -> Option<ObserveGuard> {
         let resize_follow = Rc::clone(&follow);
-        let resize_closure = Closure::<dyn FnMut(Array)>::new(move |_: Array| {
+        let resize = Resizes::new(move |_| {
             resize_follow();
         });
-        let resize = ResizeObserver::new(resize_closure.as_ref().unchecked_ref()).ok();
+        let resize = Rc::new(resize);
+        let tracked = Rc::new(RefCell::new(Vec::<Element>::new()));
 
         let target = el.clone();
-        let resize_slot = Rc::new(RefCell::new(resize.clone()));
+        let resize_slot = Rc::downgrade(&resize);
+        let tracked_slot = Rc::clone(&tracked);
         let observe_follow = Rc::clone(&follow);
         let observe = Rc::new(move || {
-            if let Some(observer) = resize_slot.borrow().as_ref() {
-                observer.disconnect();
-                observer.observe(&target);
+            if let Some(holder) = resize_slot.upgrade()
+                && let Some(observer) = holder.as_ref()
+            {
+                let mut desired: Vec<Element> = Vec::new();
+                desired.push(target.clone().into());
                 let children = target.children();
                 for i in 0..children.length() {
                     if let Some(child) = children.item(i) {
-                        observer.observe(&child);
+                        desired.push(child);
+                    }
+                }
+                let mut prev = tracked_slot.borrow_mut();
+                prev.retain(|known| {
+                    if desired.contains(known) {
+                        true
+                    } else {
+                        observer.unobserve(known);
+                        false
+                    }
+                });
+                for node in desired {
+                    if !prev.contains(&node) {
+                        observer.observe(&node);
+                        prev.push(node);
                     }
                 }
             }
@@ -176,8 +191,7 @@ mod browser {
         observe();
 
         Some(ObserveGuard {
-            resize,
-            _resize_closure: Some(resize_closure),
+            _resize: resize,
             mutation,
             _mutation_closure: Some(mutation_closure),
         })

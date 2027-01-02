@@ -189,16 +189,16 @@ pub fn TypographyVortex(
     let count = ring_count(rings);
     let pace = bounded(speed, 0.0, 3.0, 1.0);
     let pace_sig = use_signal(|| pace);
-    let mut pace_mut = pace_sig;
-    if (*pace_mut.peek()).to_bits() != pace.to_bits() {
-        pace_mut.set(pace);
-    }
-
     let pulse_sig = use_signal(|| pulse);
-    let mut pulse_mut = pulse_sig;
-    if *pulse_mut.peek() != pulse {
-        pulse_mut.set(pulse);
-    }
+    use_effect(use_reactive(
+        (&pace, &pulse),
+        move |(next_pace, next_pulse)| {
+            if (*pace_sig.peek()).to_bits() != next_pace.to_bits() {
+                ariadyne_foundation::hooks::set_if_changed(pace_sig, next_pace);
+            }
+            ariadyne_foundation::hooks::set_if_changed(pulse_sig, next_pulse);
+        },
+    ));
 
     let active = use_memo(move || (vis.running)() && pace_sig() > 0.0);
     let replay_key = use_signal(|| 0_u64);

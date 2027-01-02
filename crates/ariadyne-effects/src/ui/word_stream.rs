@@ -84,23 +84,19 @@ pub fn WordStream(
     let schedule = build_schedule(&phrases, gap, rest);
 
     let signature = replay_signature(replay_key, &text, gap, rest);
-    let mut key_sig = use_signal(|| signature);
-    if *key_sig.peek() != signature {
-        key_sig.set(signature);
-    }
-
-    let mut gap_sig = use_signal(|| gap);
-    if *gap_sig.peek() != gap {
-        gap_sig.set(gap);
-    }
-    let mut drift_sig = use_signal(|| drift_px);
-    if *drift_sig.peek() != drift_px {
-        drift_sig.set(drift_px);
-    }
-    let mut sched_sig = use_signal(|| schedule.clone());
-    if *sched_sig.peek() != schedule {
-        sched_sig.set(schedule.clone());
-    }
+    let key_sig = use_signal(|| signature);
+    let mut gap_sig = use_hook(|| CopyValue::new(gap));
+    let mut drift_sig = use_hook(|| CopyValue::new(drift_px));
+    let mut sched_sig = use_hook(|| CopyValue::new(schedule.clone()));
+    use_effect(use_reactive(
+        (&signature, &gap, &drift_px, &schedule),
+        move |(sig, g, d, s)| {
+            ariadyne_foundation::hooks::set_if_changed(key_sig, sig);
+            gap_sig.set(g);
+            drift_sig.set(d);
+            sched_sig.set(s);
+        },
+    ));
 
     #[cfg(target_arch = "wasm32")]
     let host_el: std::rc::Rc<std::cell::RefCell<Option<web_sys::Element>>> =

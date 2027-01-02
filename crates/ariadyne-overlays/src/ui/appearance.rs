@@ -37,12 +37,15 @@ const SWATCH_SHAPES: [ShapeName; 4] = [
 mod browser {
     use crate::{
         motion::{
-            browser::dom::{self, ElementExt, Listener, Mutations, StyleExt},
+            browser::dom::{self, ElementExt, Listener, StyleExt, ThemeObserver},
             theme_transition::ThemeMode,
         },
         theme::{LEGACY_APPEARANCE_STORAGE_KEY, MotionPolicy, THEME_STORAGE_KEY},
     };
-    use std::{cell::RefCell, rc::Rc};
+    use std::{
+        cell::{Cell, RefCell},
+        rc::Rc,
+    };
     use web_sys::{Event, StorageEvent};
 
     pub(super) const SETTINGS_EVENT: &str = "ariadyne:theme-settings";
@@ -71,21 +74,24 @@ mod browser {
     }
 
     pub(super) fn subscribe_mode(
-        mut on_mode: impl FnMut(ThemeMode) + 'static,
-    ) -> Option<Mutations> {
+        on_mode: impl FnMut(ThemeMode) + 'static,
+    ) -> Option<ThemeObserver> {
         let root = dom::root()?;
+        let last = Cell::new(read_document_mode());
+        let on_mode = std::cell::RefCell::new(on_mode);
         let obs_root = root.clone();
-        let observer = Mutations::new(move |_| {
+        Some(ThemeObserver::new(root.as_ref(), move || {
             let next = obs_root
                 .get_attribute("data-mode")
                 .and_then(|mode| ThemeMode::parse(&mode))
                 .unwrap_or(ThemeMode::Light);
-            on_mode(next);
-        });
-        if let Some(ref obs) = observer {
-            obs.attributes(&root, &["data-mode"]);
-        }
-        observer
+            if next != last.get() {
+                last.set(next);
+                if let Ok(mut cb) = on_mode.try_borrow_mut() {
+                    cb(next);
+                }
+            }
+        }))
     }
 
     pub(super) fn subscribe_storage(

@@ -1920,176 +1920,174 @@ fn StackPanels(
                 role: "tablist",
                 aria_orientation: "horizontal",
                 onmounted: on_deck_mount,
-                for (index, item) in panels.into_iter().enumerate() {
-                    {
-                        let active = active_index == Some(index);
-                        let tab_id = format!("{group_id}-tab-{index}");
-                        let pane_id = format!("{group_id}-pane-{index}");
-                        let safe_active = active_index.unwrap_or_default();
-                        let raw_depth = if panel_count == 0 {
-                            0
-                        } else {
-                            (index + panel_count - safe_active) % panel_count
-                        };
-                        let depth = if active {
-                            0
-                        } else if raw_depth == 0 {
-                            panel_count
-                        } else {
-                            raw_depth
-                        };
-                        let z_index = if active {
-                            panel_count + 1
-                        } else {
-                            panel_count.saturating_sub(depth)
-                        };
-                        let card_style = format!(
-                            "--stack-tab-index:{index};--stack-tab-count:{panel_count}"
-                        );
-                        let outline_index = if direction == Direction::Rtl {
-                            panel_count - 1 - index
-                        } else {
-                            index
-                        };
-                        let path_d = stack_outline(outline_w, outline_h, outline_index, panel_count, tab_h);
-                        let tab_index = if !item.disabled && focus_value.as_deref() == Some(item.value.as_str()) {
-                            "0"
-                        } else {
-                            "-1"
-                        };
-                        let item_value_click = item.value.clone();
-                        let disabled_flags_key = disabled_flags.clone();
-                        let values_key = values_for_keys.clone();
-                        let mut pane_attrs = vec![
-                            Attribute::new("id", pane_id.clone(), None, false),
-                            Attribute::new("role", "tabpanel", None, false),
-                            Attribute::new("aria-labelledby", tab_id.clone(), None, false),
-                            Attribute::new(
-                                "aria-hidden",
-                                if !active { "true" } else { "false" },
-                                None,
-                                false,
-                            ),
-                            Attribute::new(
-                                "class",
-                                "v-motion-drawer__stack-pane-scroll",
-                                None,
-                                false,
-                            ),
-                            Attribute::new("data-lenis-prevent", "true", None, false),
-                        ];
-                        if !active {
-                            pane_attrs.push(Attribute::new("inert", true, None, false));
-                            pane_attrs.push(Attribute::new("hidden", true, None, false));
-                        }
-                        let vp_attrs = vec![Attribute::new(
-                            "aria-label",
-                            format!("{} content", item.label),
+                {panels.into_iter().enumerate().map(|(index, item)| {
+                    let active = active_index == Some(index);
+                    let tab_id = format!("{group_id}-tab-{index}");
+                    let pane_id = format!("{group_id}-pane-{index}");
+                    let safe_active = active_index.unwrap_or_default();
+                    let raw_depth = if panel_count == 0 {
+                        0
+                    } else {
+                        (index + panel_count - safe_active) % panel_count
+                    };
+                    let depth = if active {
+                        0
+                    } else if raw_depth == 0 {
+                        panel_count
+                    } else {
+                        raw_depth
+                    };
+                    let z_index = if active {
+                        panel_count + 1
+                    } else {
+                        panel_count.saturating_sub(depth)
+                    };
+                    let card_style = format!(
+                        "--stack-tab-index:{index};--stack-tab-count:{panel_count}"
+                    );
+                    let outline_index = if direction == Direction::Rtl {
+                        panel_count - 1 - index
+                    } else {
+                        index
+                    };
+                    let path_d = stack_outline(outline_w, outline_h, outline_index, panel_count, tab_h);
+                    let tab_index = if !item.disabled && focus_value.as_deref() == Some(item.value.as_str()) {
+                        "0"
+                    } else {
+                        "-1"
+                    };
+                    let item_value_click = item.value.clone();
+                    let disabled_flags_key = disabled_flags.clone();
+                    let values_key = values_for_keys.clone();
+                    let mut pane_attrs = vec![
+                        Attribute::new("id", pane_id.clone(), None, false),
+                        Attribute::new("role", "tabpanel", None, false),
+                        Attribute::new("aria-labelledby", tab_id.clone(), None, false),
+                        Attribute::new(
+                            "aria-hidden",
+                            if !active { "true" } else { "false" },
                             None,
                             false,
-                        )];
-                        rsx! {
-                            section {
-                                key: "{item.value}",
-                                "data-stack-card": "",
-                                "data-active": if active { "true" } else { "false" },
-                                role: "presentation",
-                                class: "v-motion-drawer__stack-card",
-                                style: card_style,
-                                z_index: "{z_index}",
+                        ),
+                        Attribute::new(
+                            "class",
+                            "v-motion-drawer__stack-pane-scroll",
+                            None,
+                            false,
+                        ),
+                        Attribute::new("data-lenis-prevent", "true", None, false),
+                    ];
+                    if !active {
+                        pane_attrs.push(Attribute::new("inert", true, None, false));
+                        pane_attrs.push(Attribute::new("hidden", true, None, false));
+                    }
+                    let vp_attrs = vec![Attribute::new(
+                        "aria-label",
+                        format!("{} content", item.label),
+                        None,
+                        false,
+                    )];
+                    rsx! {
+                        section {
+                            key: "{item.value}",
+                            "data-stack-card": "",
+                            "data-active": if active { "true" } else { "false" },
+                            role: "presentation",
+                            class: "v-motion-drawer__stack-card",
+                            style: card_style,
+                            z_index: "{z_index}",
+                            onmounted: move |event: MountedEvent| {
+                                let el = event
+                                    .data()
+                                    .downcast::<web_sys::Element>()
+                                    .map(|el| el.clone().unchecked_into::<HtmlElement>());
+                                let mut list = card_els.write();
+                                if index < list.len() {
+                                    list[index] = el;
+                                }
+                            },
+                            svg {
+                                class: "v-motion-drawer__stack-outline",
+                                view_box: "{view_box}",
+                                preserve_aspect_ratio: "none",
+                                "aria-hidden": "true",
+                                "focusable": "false",
+                                path {
+                                    d: "{path_d}",
+                                    "vector-effect": "non-scaling-stroke",
+                                }
+                            }
+                            button {
+                                id: "{tab_id}",
+                                r#type: "button",
+                                role: "tab",
+                                class: "v-motion-drawer__stack-tab",
+                                aria_selected: if active { "true" } else { "false" },
+                                aria_controls: "{pane_id}",
+                                tabindex: tab_index,
+                                disabled: item.disabled,
                                 onmounted: move |event: MountedEvent| {
                                     let el = event
                                         .data()
                                         .downcast::<web_sys::Element>()
                                         .map(|el| el.clone().unchecked_into::<HtmlElement>());
-                                    let mut list = card_els.write();
+                                    let mut list = tab_els.write();
                                     if index < list.len() {
                                         list[index] = el;
                                     }
                                 },
-                                svg {
-                                    class: "v-motion-drawer__stack-outline",
-                                    view_box: "{view_box}",
-                                    preserve_aspect_ratio: "none",
-                                    "aria-hidden": "true",
-                                    "focusable": "false",
-                                    path {
-                                        d: "{path_d}",
-                                        "vector-effect": "non-scaling-stroke",
+                                onclick: move |_: MouseEvent| {
+                                    select_panel.call((index, item_value_click.clone()));
+                                },
+                                onkeydown: move |event: KeyboardEvent| {
+                                    let rtl_step: isize = if direction == Direction::Rtl { -1 } else { 1 };
+                                    let target_idx = match event.key() {
+                                        Key::ArrowDown => next_enabled_index(&disabled_flags_key, index, 1),
+                                        Key::ArrowUp => next_enabled_index(&disabled_flags_key, index, -1),
+                                        Key::ArrowRight => next_enabled_index(&disabled_flags_key, index, rtl_step),
+                                        Key::ArrowLeft => next_enabled_index(&disabled_flags_key, index, -rtl_step),
+                                        Key::Home => disabled_flags_key.iter().position(|d| !*d),
+                                        Key::End => disabled_flags_key.iter().rposition(|d| !*d),
+                                        _ => None,
+                                    };
+                                    if let Some(next_idx) = target_idx {
+                                        event.prevent_default();
+                                        if let Some(el) = tab_els.peek().get(next_idx).and_then(Clone::clone) {
+                                            let _ = el.focus();
+                                        }
+                                        if let Some(next_val) = values_key.get(next_idx).cloned() {
+                                            select_panel.call((next_idx, next_val));
+                                        }
                                     }
-                                }
-                                button {
-                                    id: "{tab_id}",
-                                    r#type: "button",
-                                    role: "tab",
-                                    class: "v-motion-drawer__stack-tab",
-                                    aria_selected: if active { "true" } else { "false" },
-                                    aria_controls: "{pane_id}",
-                                    tabindex: tab_index,
-                                    disabled: item.disabled,
-                                    onmounted: move |event: MountedEvent| {
-                                        let el = event
-                                            .data()
-                                            .downcast::<web_sys::Element>()
-                                            .map(|el| el.clone().unchecked_into::<HtmlElement>());
-                                        let mut list = tab_els.write();
-                                        if index < list.len() {
-                                            list[index] = el;
-                                        }
-                                    },
-                                    onclick: move |_: MouseEvent| {
-                                        select_panel.call((index, item_value_click.clone()));
-                                    },
-                                    onkeydown: move |event: KeyboardEvent| {
-                                        let rtl_step: isize = if direction == Direction::Rtl { -1 } else { 1 };
-                                        let target_idx = match event.key() {
-                                            Key::ArrowDown => next_enabled_index(&disabled_flags_key, index, 1),
-                                            Key::ArrowUp => next_enabled_index(&disabled_flags_key, index, -1),
-                                            Key::ArrowRight => next_enabled_index(&disabled_flags_key, index, rtl_step),
-                                            Key::ArrowLeft => next_enabled_index(&disabled_flags_key, index, -rtl_step),
-                                            Key::Home => disabled_flags_key.iter().position(|d| !*d),
-                                            Key::End => disabled_flags_key.iter().rposition(|d| !*d),
-                                            _ => None,
-                                        };
-                                        if let Some(next_idx) = target_idx {
-                                            event.prevent_default();
-                                            if let Some(el) = tab_els.peek().get(next_idx).and_then(Clone::clone) {
-                                                let _ = el.focus();
-                                            }
-                                            if let Some(next_val) = values_key.get(next_idx).cloned() {
-                                                select_panel.call((next_idx, next_val));
-                                            }
-                                        }
-                                    },
-                                    span { "{item.label}" }
-                                }
-                                div { class: "v-motion-drawer__stack-card-surface",
-                                    if active {
-                                        div { class: "v-motion-drawer__stack-card-header",
-                                            h2 { class: "v-motion-drawer__stack-card-title",
-                                                if let Some(icon) = item.icon {
-                                                    span {
-                                                        class: "v-motion-drawer__stack-icon",
-                                                        "aria-hidden": "true",
-                                                        {icon}
-                                                    }
+                                },
+                                span { "{item.label}" }
+                            }
+                            div { class: "v-motion-drawer__stack-card-surface",
+                                if active {
+                                    div { class: "v-motion-drawer__stack-card-header",
+                                        h2 { class: "v-motion-drawer__stack-card-title",
+                                            if let Some(icon) = item.icon {
+                                                span {
+                                                    class: "v-motion-drawer__stack-icon",
+                                                    "aria-hidden": "true",
+                                                    {icon}
                                                 }
-                                                span { "{item.label}" }
                                             }
-                                            DrawerCloseButton { close_label: close_label.clone(), dismiss }
+                                            span { "{item.label}" }
                                         }
+                                        DrawerCloseButton { close_label: close_label.clone(), dismiss }
                                     }
-                                    ScrollArea {
-                                        variant: ScrollAreaVariant::Plain,
-                                        viewport_attributes: vp_attrs,
-                                        attributes: pane_attrs,
-                                        {item.children}
-                                    }
+                                }
+                                ScrollArea {
+                                    variant: ScrollAreaVariant::Plain,
+                                    viewport_attributes: vp_attrs,
+                                    attributes: pane_attrs,
+                                    {item.children}
                                 }
                             }
                         }
                     }
-                }
+                })}
             }
         }
     }

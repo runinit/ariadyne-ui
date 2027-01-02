@@ -299,18 +299,19 @@ pub fn SelectorGlyph(
 
     // Keep the mark mounted while it fades out, matching AnimatePresence(initial={false}).
     let mut rendered_mark = use_signal(|| show_mark);
-    let mut last_state = use_signal(|| state);
+    let last_state = use_signal(|| state);
     let mut mark_lanes = use_signal(|| None::<Rc<MarkLanes>>);
     let mut settled = use_hook(|| CopyValue::new(false));
 
-    if show_mark {
-        if *last_state.peek() != state {
-            last_state.set(state);
-        }
-        if !*rendered_mark.peek() {
-            rendered_mark.set(true);
-        }
-    }
+    use_effect(use_reactive(
+        (&show_mark, &state),
+        move |(show_mark, state)| {
+            if show_mark {
+                crate::hooks::set_if_changed(last_state, state);
+                crate::hooks::set_if_changed(rendered_mark, true);
+            }
+        },
+    ));
 
     let finish_exit = use_callback(move |()| {
         rendered_mark.set(false);

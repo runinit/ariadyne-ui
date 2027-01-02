@@ -3,7 +3,7 @@ use crate::{
     attributes::merge,
     motion::{
         browser::{
-            dom::{ElementExt, Mutations, StyleExt},
+            dom::{AncestorWatch, ElementExt, StyleExt},
             lane::LiveLane,
         },
         use_behaviour, use_choreography, use_motion_visibility,
@@ -126,11 +126,7 @@ pub(crate) fn use_local_quiet() -> (crate::motion::Mount, ReadSignal<bool>) {
             }
         };
         check();
-        let observer = Mutations::new(move |_| check())?;
-        for ancestor in std::iter::once(target.clone()).chain(target.ancestors()) {
-            observer.attributes(&ancestor, &["data-flow", "data-no-glide"]);
-        }
-        Some(observer)
+        AncestorWatch::new(&target, None, &["data-flow", "data-no-glide"], check)
     });
     (mount, quiet.into())
 }

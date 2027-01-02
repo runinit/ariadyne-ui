@@ -591,52 +591,50 @@ pub fn MultiSelect(
                         let _ = event;
                     }
                 },
-                for (option_index, option) in filtered.iter() {
-                    {
-                        let option_id = format!("{control_id}-option-{option_index}");
-                        let opt_value = option.value.clone();
-                        let opt_label = option.label.clone();
-                        let opt_disabled = option.disabled;
-                        let is_selected = selected.iter().any(|item| item == &opt_value);
-                        let item_adornment = option
-                            .adornment
-                            .clone()
-                            .unwrap_or_else(|| adornment.clone());
-                        let check_state = if is_selected {
-                            CheckboxState::Checked
-                        } else {
-                            CheckboxState::Unchecked
-                        };
-                        let opt_value_toggle = opt_value.clone();
-                        rsx! {
-                            div {
-                                key: "{opt_value}",
-                                class: "v-multi-select__option",
-                                "data-disabled": opt_disabled.then_some("true"),
-                                "data-selected": is_selected.then_some("true"),
-                                Checkbox {
-                                    id: option_id.clone(),
-                                    checked: check_state,
-                                    disabled: is_disabled || opt_disabled,
-                                    on_checked_change: move |next: CheckboxState| {
-                                        toggle.call((
-                                            opt_value_toggle.clone(),
-                                            opt_disabled,
-                                            next == CheckboxState::Checked,
-                                        ));
-                                    },
+                {filtered.iter().map(|(option_index, option)| {
+                    let option_id = format!("{control_id}-option-{option_index}");
+                    let opt_value = option.value.clone();
+                    let opt_label = option.label.clone();
+                    let opt_disabled = option.disabled;
+                    let is_selected = selected.iter().any(|item| item == &opt_value);
+                    let item_adornment = option
+                        .adornment
+                        .clone()
+                        .unwrap_or_else(|| adornment.clone());
+                    let check_state = if is_selected {
+                        CheckboxState::Checked
+                    } else {
+                        CheckboxState::Unchecked
+                    };
+                    let opt_value_toggle = opt_value.clone();
+                    rsx! {
+                        div {
+                            key: "{opt_value}",
+                            class: "v-multi-select__option",
+                            "data-disabled": opt_disabled.then_some("true"),
+                            "data-selected": is_selected.then_some("true"),
+                            Checkbox {
+                                id: option_id.clone(),
+                                checked: check_state,
+                                disabled: is_disabled || opt_disabled,
+                                on_checked_change: move |next: CheckboxState| {
+                                    toggle.call((
+                                        opt_value_toggle.clone(),
+                                        opt_disabled,
+                                        next == CheckboxState::Checked,
+                                    ));
+                                },
+                            }
+                            label { r#for: option_id,
+                                ItemAdornment {
+                                    identity: opt_value,
+                                    value: item_adornment,
                                 }
-                                label { r#for: option_id,
-                                    ItemAdornment {
-                                        identity: opt_value,
-                                        value: item_adornment,
-                                    }
-                                    span { "{opt_label}" }
-                                }
+                                span { "{opt_label}" }
                             }
                         }
                     }
-                }
+                })}
                 if filtered.is_empty() {
                     p { class: "v-multi-select__empty", role: "status",
                         if indexed.is_empty() {
@@ -656,26 +654,24 @@ pub fn MultiSelect(
                 p { class: "v-multi-select__hint",
                     "No longer in this list. Kept until you remove them."
                 }
-                for item in unavailable.iter() {
-                    {
-                        let item_key = item.clone();
-                        let item_remove = item.clone();
-                        let remove_label = format!("Remove {item}");
-                        rsx! {
-                            Button {
-                                key: "{item_key}",
-                                variant: ButtonVariant::Outline,
-                                disabled: is_disabled,
-                                "data-stable-hit": "true",
-                                "data-slot": "multi-select-remove",
-                                aria_label: remove_label,
-                                onclick: move |_| remove_item.call(item_remove.clone()),
-                                "{item}"
-                                Icon { icon: icons::X, size: IconSize::Sm, "aria-hidden": "true" }
-                            }
+                {unavailable.iter().map(|item| {
+                    let item_key = item.clone();
+                    let item_remove = item.clone();
+                    let remove_label = format!("Remove {item}");
+                    rsx! {
+                        Button {
+                            key: "{item_key}",
+                            variant: ButtonVariant::Outline,
+                            disabled: is_disabled,
+                            "data-stable-hit": "true",
+                            "data-slot": "multi-select-remove",
+                            aria_label: remove_label,
+                            onclick: move |_| remove_item.call(item_remove.clone()),
+                            "{item}"
+                            Icon { icon: icons::X, size: IconSize::Sm, "aria-hidden": "true" }
                         }
                     }
-                }
+                })}
             }
         }
         p { class: "v-multi-select__hint", "{hint_text}" }
@@ -767,34 +763,32 @@ pub fn MultiSelect(
                 ul {
                     class: "v-multi-select__tokens",
                     aria_label: format!("Selected {label}"),
-                    for item in selected.iter() {
-                        {
-                            let opt = indexed.iter().find(|option| option.value == *item);
-                            let text = opt.map_or(item.as_str(), |option| option.label.as_str()).to_string();
-                            let remove_disabled = is_disabled || opt.is_some_and(|option| option.disabled);
-                            let remove_label = format!("Remove {text}");
-                            let item_key = item.clone();
-                            let item_remove = item.clone();
-                            rsx! {
-                                li { key: "{item_key}",
-                                    Badge { size: BadgeSize::Sm, class: "v-multi-select__token",
-                                        span { class: "v-multi-select__token-label", "{text}" }
-                                        Button {
-                                            variant: ButtonVariant::Ghost,
-                                            size: ButtonSize::Sm,
-                                            class: "v-multi-select__remove",
-                                            "data-stable-hit": "true",
-                                            "data-slot": "multi-select-remove",
-                                            aria_label: remove_label,
-                                            disabled: remove_disabled,
-                                            onclick: move |_| remove_item.call(item_remove.clone()),
-                                            Icon { icon: icons::X, "aria-hidden": "true" }
-                                        }
+                    {selected.iter().map(|item| {
+                        let opt = indexed.iter().find(|option| option.value == *item);
+                        let text = opt.map_or(item.as_str(), |option| option.label.as_str()).to_string();
+                        let remove_disabled = is_disabled || opt.is_some_and(|option| option.disabled);
+                        let remove_label = format!("Remove {text}");
+                        let item_key = item.clone();
+                        let item_remove = item.clone();
+                        rsx! {
+                            li { key: "{item_key}",
+                                Badge { size: BadgeSize::Sm, class: "v-multi-select__token",
+                                    span { class: "v-multi-select__token-label", "{text}" }
+                                    Button {
+                                        variant: ButtonVariant::Ghost,
+                                        size: ButtonSize::Sm,
+                                        class: "v-multi-select__remove",
+                                        "data-stable-hit": "true",
+                                        "data-slot": "multi-select-remove",
+                                        aria_label: remove_label,
+                                        disabled: remove_disabled,
+                                        onclick: move |_| remove_item.call(item_remove.clone()),
+                                        Icon { icon: icons::X, "aria-hidden": "true" }
                                     }
                                 }
                             }
                         }
-                    }
+                    })}
                 }
             }
             if let Some(description) = description {

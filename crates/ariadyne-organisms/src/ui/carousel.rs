@@ -546,9 +546,9 @@ pub fn CarouselContent(
 
     #[cfg(target_arch = "wasm32")]
     {
-        use crate::motion::browser::dom::{ElementExt, Mutations, Resizes};
+        use crate::motion::browser::dom::{AncestorWatch, ElementExt, Mutations, Resizes};
 
-        let mut dir_guard = use_hook(|| CopyValue::new(None::<Mutations>));
+        let mut dir_guard = use_hook(|| CopyValue::new(None::<AncestorWatch>));
         use_effect(use_reactive(&explicit_dir, move |explicit_dir| {
             dir_guard.set(None);
             if !BROWSER || !scrollbar || (carousel.direction)().is_some() || explicit_dir.is_some()
@@ -571,13 +571,7 @@ pub fn CarouselContent(
                 }
             };
             read();
-            let observer = Mutations::new(move |_| read());
-            if let Some(obs) = &observer {
-                obs.attributes(&root, &["dir"]);
-                for ancestor in root.ancestors() {
-                    obs.attributes(&ancestor, &["dir"]);
-                }
-            }
+            let observer = AncestorWatch::new(root.as_ref(), None, &["dir"], read);
             dir_guard.set(observer);
         }));
 

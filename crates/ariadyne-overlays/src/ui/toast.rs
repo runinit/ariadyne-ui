@@ -298,6 +298,7 @@ struct ViewportBehaviour {
     _hotkey: Listener,
     _tab: Listener,
     _pause_resume: Vec<Listener>,
+    _visibility: Option<dom::VisibilityChangeGuard>,
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -334,22 +335,21 @@ pub fn ToastProvider(
     children: Element,
 ) -> Element {
     let scope_id = use_hook(dioxus::core::current_scope_id);
-    let mut label_sig = use_signal(|| label.clone());
-    if *label_sig.peek() != label {
-        label_sig.set(label);
-    }
-    let mut lifetime_sig = use_signal(|| lifetime);
-    if *lifetime_sig.peek() != lifetime {
-        lifetime_sig.set(lifetime);
-    }
-    let mut direction_sig = use_signal(|| swipe_direction);
-    if *direction_sig.peek() != swipe_direction {
-        direction_sig.set(swipe_direction);
-    }
+    let label_sig = use_signal(|| label.clone());
+    let lifetime_sig = use_signal(|| lifetime);
+    let direction_sig = use_signal(|| swipe_direction);
     let mut threshold_sig = use_signal(|| swipe_threshold);
-    if (*threshold_sig.peek() - swipe_threshold).abs() > f64::EPSILON {
-        threshold_sig.set(swipe_threshold);
-    }
+    use_effect(use_reactive(
+        (&label, &lifetime, &swipe_direction, &swipe_threshold),
+        move |(next_label, next_lifetime, next_direction, next_threshold)| {
+            ariadyne_foundation::hooks::set_if_changed(label_sig, next_label);
+            ariadyne_foundation::hooks::set_if_changed(lifetime_sig, next_lifetime);
+            ariadyne_foundation::hooks::set_if_changed(direction_sig, next_direction);
+            if (*threshold_sig.peek() - next_threshold).abs() > f64::EPSILON {
+                threshold_sig.set(next_threshold);
+            }
+        },
+    ));
 
     let viewport = use_signal(|| None::<HtmlElement>);
     let toast_count = use_signal(|| 0usize);
@@ -573,29 +573,33 @@ pub fn ToastViewport(
                 let p_vis = pause_cb;
                 let r_vis = resume_cb;
                 let w_vis = wrapper.clone();
-                pause_resume.push(dom::listen(
-                    &doc,
-                    "visibilitychange",
-                    move |_: web_sys::Event| {
-                        if dom::hidden() {
-                            p_vis.call(());
-                        } else {
-                            let focused_inside = dom::document()
-                                .and_then(|d| d.active_element())
-                                .is_some_and(|el| w_vis.contains(Some(&el)));
-                            if !focused_inside {
-                                r_vis.call(());
-                            }
+                let visibility = Some(dom::on_visibility_change(move || {
+                    if dom::hidden() {
+                        p_vis.call(());
+                    } else {
+                        let focused_inside = dom::document()
+                            .and_then(|d| d.active_element())
+                            .is_some_and(|el| w_vis.contains(Some(&el)));
+                        if !focused_inside {
+                            r_vis.call(());
                         }
-                    },
-                ));
-            }
+                    }
+                }));
 
-            guard.set(Some(ViewportBehaviour {
-                _hotkey: hotkey_listener,
-                _tab: tab_listener,
-                _pause_resume: pause_resume,
-            }));
+                guard.set(Some(ViewportBehaviour {
+                    _hotkey: hotkey_listener,
+                    _tab: tab_listener,
+                    _pause_resume: pause_resume,
+                    _visibility: visibility,
+                }));
+            } else {
+                guard.set(Some(ViewportBehaviour {
+                    _hotkey: hotkey_listener,
+                    _tab: tab_listener,
+                    _pause_resume: pause_resume,
+                    _visibility: None,
+                }));
+            }
         });
     }
 
@@ -739,14 +743,14 @@ pub fn Toast(
     let mut exiting = use_signal(|| false);
     let mut prev_open = use_hook(|| CopyValue::new(is_open));
 
-    if *prev_open.peek() && !is_open && BROWSER {
-        if !*exiting.peek() {
-            exiting.set(true);
+    use_effect(use_reactive(&is_open, move |open_now| {
+        if *prev_open.peek() && !open_now && BROWSER {
+            ariadyne_foundation::hooks::set_if_changed(exiting, true);
+        } else if open_now {
+            ariadyne_foundation::hooks::set_if_changed(exiting, false);
         }
-    } else if is_open && *exiting.peek() {
-        exiting.set(false);
-    }
-    prev_open.set(is_open);
+        prev_open.set(open_now);
+    }));
 
     let present = force_mount || is_open || exiting();
     let on_exit_complete = use_callback(move |()| {
@@ -819,23 +823,22 @@ fn ToastPortalSlot(state: ToastSlotState) -> Element {
             slots: provider.slots,
         })
     });
-    let mut slot_sig = slot_sig;
-    if *slot_sig.peek() != state {
-        slot_sig.set(state.clone());
-    }
-    if state.present && !*registered.peek() {
-        let _ = provider
-            .slots
-            .try_write()
-            .map(|mut list| list.push((slot_id, slot_sig)));
-        registered.set(true);
-    } else if !state.present && *registered.peek() {
-        let _ = provider
-            .slots
-            .try_write()
-            .map(|mut list| list.retain(|(id, _)| *id != slot_id));
-        registered.set(false);
-    }
+    use_effect(use_reactive(&state, move |next_state| {
+        ariadyne_foundation::hooks::set_if_changed(slot_sig, next_state.clone());
+        if next_state.present && !*registered.peek() {
+            let _ = provider
+                .slots
+                .try_write()
+                .map(|mut list| list.push((slot_id, slot_sig)));
+            registered.set(true);
+        } else if !next_state.present && *registered.peek() {
+            let _ = provider
+                .slots
+                .try_write()
+                .map(|mut list| list.retain(|(id, _)| *id != slot_id));
+            registered.set(false);
+        }
+    }));
 
     rsx! {}
 }

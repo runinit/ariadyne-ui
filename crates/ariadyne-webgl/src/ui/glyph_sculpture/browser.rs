@@ -12,7 +12,7 @@ use web_sys::{
 };
 
 fn context(canvas: &HtmlCanvasElement) -> Option<CanvasRenderingContext2d> {
-    canvas.get_context("2d").ok()??.dyn_into().ok()
+    crate::ui::living_shader::gl::context_2d_readback(canvas)
 }
 
 /// Import a local GLB, SVG, PNG or JPEG. Images become sampled luminance reliefs.
@@ -121,6 +121,7 @@ pub(super) fn use_canvas(
 
 struct Runtime {
     _resume: priority::DecorativeResumeGuard,
+    _visibility: dom::VisibilityChangeGuard,
     _listeners: Vec<dom::Listener>,
     _resize: Option<dom::Resizes>,
     _theme: dom::ThemeObserver,
@@ -158,7 +159,6 @@ impl Runtime {
         report: Callback<&'static str>,
     ) -> Option<Self> {
         let window = dom::window()?;
-        let document = dom::document()?;
         let driver = Rc::new(Driver {
             window: window.clone(),
             host: canvas.parent_element()?,
@@ -224,7 +224,7 @@ impl Runtime {
         let d = driver.clone();
         let resized = dom::listen(&window, "resize", move |_: Event| d.resize());
         let d = driver.clone();
-        let visibility = dom::listen(&document, "visibilitychange", move |_: Event| {
+        let visibility = dom::on_visibility_change(move || {
             d.cancel();
             d.request();
         });
@@ -249,7 +249,8 @@ impl Runtime {
         driver.resize();
         Some(Self {
             _resume: resume,
-            _listeners: vec![pointer, resized, visibility, lost, restored],
+            _visibility: visibility,
+            _listeners: vec![pointer, resized, lost, restored],
             _resize: resize,
             _theme: theme,
             driver,

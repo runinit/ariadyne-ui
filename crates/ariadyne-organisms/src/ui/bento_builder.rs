@@ -1023,116 +1023,114 @@ pub fn BentoBuilder(
                         variant,
                         render_tile: Some(render_tile),
                     }
-                    for side in ALL_SIDES.into_iter().filter(|side| match side {
+                    {ALL_SIDES.into_iter().filter(|side| match side {
                         BentoSide::Left => tile.x > 0,
                         BentoSide::Right => tile.x + tile.width < layout.columns,
                         BentoSide::Top => tile.y > 0,
                         BentoSide::Bottom => tile.y + tile.height < layout.rows,
-                    }) {
-                        {
-                            let vertical = side_is_vertical(side);
-                            let position = if vertical {
-                                painted_tile.x
-                                    + if side == BentoSide::Right {
-                                        painted_tile.width
-                                    } else {
-                                        0
-                                    }
-                            } else {
-                                painted_tile.y
-                                    + if side == BentoSide::Bottom {
-                                        painted_tile.height
-                                    } else {
-                                        0
-                                    }
-                            };
-                            let left = (if vertical {
-                                f64::from(position)
-                            } else {
-                                f64::from(painted_tile.x) + f64::from(painted_tile.width) / 2.0
-                            } / f64::from(layout.columns))
-                                * 100.0;
-                            let top = (if vertical {
-                                f64::from(painted_tile.y) + f64::from(painted_tile.height) / 2.0
-                            } else {
-                                f64::from(position)
-                            } / f64::from(layout.rows))
-                                * 100.0;
-                            let tile_id_for_down = active_tile_id.clone();
-                            let name = side_name(side);
-                            #[cfg(target_arch = "wasm32")]
-                            let idx = side_index(side);
-                            rsx! {
-                                button {
-                                    key: "{name}",
-                                    r#type: "button",
-                                    "aria-label": "Resize {name} seam",
-                                    class: "v-bento-builder__seam",
-                                    "data-side": name,
-                                    style: "left: {left}%; top: {top}%;",
-                                    onmounted: move |event: MountedEvent| {
-                                        #[cfg(target_arch = "wasm32")]
-                                        if let Some(el) = mounted_html_element(&event) {
-                                            seam_els.with_mut(|slots| slots[idx] = Some(el));
-                                        }
-                                        #[cfg(not(target_arch = "wasm32"))]
-                                        let _ = event;
-                                    },
-                                    onpointerdown: move |event: PointerEvent| {
-                                        #[cfg(target_arch = "wasm32")]
-                                        {
-                                            let data = event.data();
-                                            let Some(native) = data.downcast::<web_sys::PointerEvent>() else {
-                                                return;
-                                            };
-                                            if native.button() != 0 || !native.is_primary() || gesture_ref.peek().is_some() {
-                                                return;
-                                            }
-                                            event.prevent_default();
-                                            let pointer_id = native.pointer_id();
-                                            let el = seam_els.peek()[idx].clone();
-                                            if let Some(el) = el.as_ref() {
-                                                focus_without_scroll(el);
-                                            }
-                                            select_tile.call(tile_id_for_down.clone());
-                                            let next = Gesture::Resize {
-                                                id: tile_id_for_down.clone(),
-                                                side,
-                                                pointer: pointer_id,
-                                            };
-                                            gesture_ref.set(Some(next.clone()));
-                                            gesture.set(Some(next));
-                                            notice.set(
-                                                "Drag to the next cell to resize. Neighbors move together; Escape cancels."
-                                                    .to_string(),
-                                            );
-                                            if let Some(el) = el {
-                                                let _ = el.set_pointer_capture(pointer_id);
-                                            }
-                                        }
-                                        #[cfg(not(target_arch = "wasm32"))]
-                                        let _ = (event, &tile_id_for_down);
-                                    },
-                                    onkeydown: move |event: KeyboardEvent| {
-                                        let delta = match event.key() {
-                                            Key::ArrowRight | Key::ArrowDown => Some(1),
-                                            Key::ArrowLeft | Key::ArrowUp => Some(-1),
-                                            _ => None,
-                                        };
-                                        if let Some(delta) = delta {
-                                            event.prevent_default();
-                                            #[cfg(target_arch = "wasm32")]
-                                            let anchor = seam_els.peek()[idx].clone();
-                                            #[cfg(not(target_arch = "wasm32"))]
-                                            let anchor = None::<HtmlElement>;
-                                            resize_with_anchor.call((side, position + delta, anchor));
-                                        }
-                                    },
-                                    span { "aria-hidden": "true", {if vertical { "\u{22ee}" } else { "\u{22ef}" }} }
+                    }).map(|side| {
+                        let vertical = side_is_vertical(side);
+                        let position = if vertical {
+                            painted_tile.x
+                                + if side == BentoSide::Right {
+                                    painted_tile.width
+                                } else {
+                                    0
                                 }
+                        } else {
+                            painted_tile.y
+                                + if side == BentoSide::Bottom {
+                                    painted_tile.height
+                                } else {
+                                    0
+                                }
+                        };
+                        let left = (if vertical {
+                            f64::from(position)
+                        } else {
+                            f64::from(painted_tile.x) + f64::from(painted_tile.width) / 2.0
+                        } / f64::from(layout.columns))
+                            * 100.0;
+                        let top = (if vertical {
+                            f64::from(painted_tile.y) + f64::from(painted_tile.height) / 2.0
+                        } else {
+                            f64::from(position)
+                        } / f64::from(layout.rows))
+                            * 100.0;
+                        let tile_id_for_down = active_tile_id.clone();
+                        let name = side_name(side);
+                        #[cfg(target_arch = "wasm32")]
+                        let idx = side_index(side);
+                        rsx! {
+                            button {
+                                key: "{name}",
+                                r#type: "button",
+                                "aria-label": "Resize {name} seam",
+                                class: "v-bento-builder__seam",
+                                "data-side": name,
+                                style: "left: {left}%; top: {top}%;",
+                                onmounted: move |event: MountedEvent| {
+                                    #[cfg(target_arch = "wasm32")]
+                                    if let Some(el) = mounted_html_element(&event) {
+                                        seam_els.with_mut(|slots| slots[idx] = Some(el));
+                                    }
+                                    #[cfg(not(target_arch = "wasm32"))]
+                                    let _ = event;
+                                },
+                                onpointerdown: move |event: PointerEvent| {
+                                    #[cfg(target_arch = "wasm32")]
+                                    {
+                                        let data = event.data();
+                                        let Some(native) = data.downcast::<web_sys::PointerEvent>() else {
+                                            return;
+                                        };
+                                        if native.button() != 0 || !native.is_primary() || gesture_ref.peek().is_some() {
+                                            return;
+                                        }
+                                        event.prevent_default();
+                                        let pointer_id = native.pointer_id();
+                                        let el = seam_els.peek()[idx].clone();
+                                        if let Some(el) = el.as_ref() {
+                                            focus_without_scroll(el);
+                                        }
+                                        select_tile.call(tile_id_for_down.clone());
+                                        let next = Gesture::Resize {
+                                            id: tile_id_for_down.clone(),
+                                            side,
+                                            pointer: pointer_id,
+                                        };
+                                        gesture_ref.set(Some(next.clone()));
+                                        gesture.set(Some(next));
+                                        notice.set(
+                                            "Drag to the next cell to resize. Neighbors move together; Escape cancels."
+                                                .to_string(),
+                                        );
+                                        if let Some(el) = el {
+                                            let _ = el.set_pointer_capture(pointer_id);
+                                        }
+                                    }
+                                    #[cfg(not(target_arch = "wasm32"))]
+                                    let _ = (event, &tile_id_for_down);
+                                },
+                                onkeydown: move |event: KeyboardEvent| {
+                                    let delta = match event.key() {
+                                        Key::ArrowRight | Key::ArrowDown => Some(1),
+                                        Key::ArrowLeft | Key::ArrowUp => Some(-1),
+                                        _ => None,
+                                    };
+                                    if let Some(delta) = delta {
+                                        event.prevent_default();
+                                        #[cfg(target_arch = "wasm32")]
+                                        let anchor = seam_els.peek()[idx].clone();
+                                        #[cfg(not(target_arch = "wasm32"))]
+                                        let anchor = None::<HtmlElement>;
+                                        resize_with_anchor.call((side, position + delta, anchor));
+                                    }
+                                },
+                                span { "aria-hidden": "true", {if vertical { "\u{22ee}" } else { "\u{22ef}" }} }
                             }
                         }
-                    }
+                    })}
                 }
             }
             p { class: "v-bento-builder__scroll-hint",

@@ -631,10 +631,10 @@ fn Steps(items: Vec<Milestone>, axis: Axis, #[props(default)] nested: bool) -> E
     };
 
     let list_pos = position(&rows);
-    let mut pos_signal = use_signal(|| list_pos);
-    if *pos_signal.peek() != list_pos {
-        pos_signal.set(list_pos);
-    }
+    let pos_signal = use_signal(|| list_pos);
+    use_effect(use_reactive(&list_pos, move |next| {
+        ariadyne_foundation::hooks::set_if_changed(pos_signal, next);
+    }));
 
     let flow = use_flow_group(FlowOptions::default());
     let inner = rsx! {
@@ -651,23 +651,21 @@ fn Steps(items: Vec<Milestone>, axis: Axis, #[props(default)] nested: bool) -> E
                 "data-no-glide": "",
                 "data-flow": "off",
                 onmounted: flow,
-                for (index, item) in rows.iter().enumerate() {
-                    {
-                        let breathe = shared.breathe
-                            && item.state == MilestoneState::Current
-                            && !item.steps.iter().any(|child| child.state.is_active());
-                        rsx! {
-                            Step {
-                                key: "{item.id}",
-                                item: item.clone(),
-                                index,
-                                last: index + 1 == rows.len(),
-                                axis,
-                                breathe,
-                            }
+                {rows.iter().enumerate().map(|(index, item)| {
+                    let breathe = shared.breathe
+                        && item.state == MilestoneState::Current
+                        && !item.steps.iter().any(|child| child.state.is_active());
+                    rsx! {
+                        Step {
+                            key: "{item.id}",
+                            item: item.clone(),
+                            index,
+                            last: index + 1 == rows.len(),
+                            axis,
+                            breathe,
                         }
                     }
-                }
+                })}
             }
             svg {
                 "aria-hidden": "true",
@@ -750,7 +748,7 @@ pub fn MilestonePath(
         live && stage().in_view && current_presentation != Some(MilestonePresentation::Review);
     let breathe = live && stage().in_view;
 
-    let mut shared = use_signal(|| Shared {
+    let shared = use_signal(|| Shared {
         travel: current_travel,
         allowed,
         breathe,
@@ -766,16 +764,16 @@ pub fn MilestonePath(
         labels: status_labels,
         on_select: on_milestone_select,
     };
-    if *shared.peek() != next_shared {
-        shared.set(next_shared);
-    }
+    use_effect(use_reactive(&next_shared, move |next| {
+        ariadyne_foundation::hooks::set_if_changed(shared, next);
+    }));
     use_context_provider(|| shared);
 
     let top_pos = position(&current_items);
-    let mut pos_signal = use_signal(|| top_pos);
-    if *pos_signal.peek() != top_pos {
-        pos_signal.set(top_pos);
-    }
+    let pos_signal = use_signal(|| top_pos);
+    use_effect(use_reactive(&top_pos, move |next| {
+        ariadyne_foundation::hooks::set_if_changed(pos_signal, next);
+    }));
 
     let has_title = title.is_some();
     let has_desc = description.is_some();
@@ -881,15 +879,15 @@ impl MilestoneTravel {
 
 struct AncestorQuietGuard {
     #[cfg(target_arch = "wasm32")]
-    _observer: Option<crate::motion::browser::dom::Mutations>,
+    _observer: Option<crate::motion::browser::dom::AncestorWatch>,
 }
 
 impl AncestorQuietGuard {
     #[cfg(target_arch = "wasm32")]
-    fn mount(event: MountedEvent, mut local_quiet: Signal<bool>) -> Option<Self> {
-        use crate::motion::browser::dom::Mutations;
+    fn mount(event: MountedEvent, local_quiet: Signal<bool>) -> Option<Self> {
+        use crate::motion::browser::dom::AncestorWatch;
         let el = event.data().downcast::<web_sys::Element>()?.clone();
-        let mut check = {
+        let check = {
             let el = el.clone();
             move || {
                 let quiet = el
@@ -897,22 +895,11 @@ impl AncestorQuietGuard {
                     .ok()
                     .flatten()
                     .is_some();
-                let _ = local_quiet.try_write().map(|mut s| {
-                    if *s != quiet {
-                        *s = quiet;
-                    }
-                });
+                ariadyne_foundation::hooks::try_set_if_changed(local_quiet, quiet);
             }
         };
         check();
-        let observer = Mutations::new(move |_| check());
-        if let Some(obs) = observer.as_ref() {
-            let mut cur = Some(el);
-            while let Some(node) = cur {
-                obs.attributes(&node, &["data-flow", "data-no-glide"]);
-                cur = node.parent_element();
-            }
-        }
+        let observer = AncestorWatch::new(&el, None, &["data-flow", "data-no-glide"], check);
         Some(Self {
             _observer: observer,
         })
@@ -929,7 +916,7 @@ fn use_now(running: bool) -> Option<f64> {
     #[cfg(target_arch = "wasm32")]
     {
         use crate::motion::browser::{
-            dom::{self, Listener},
+            dom,
             timer::{self, Timer},
         };
         use std::{cell::RefCell, rc::Rc};
@@ -940,7 +927,7 @@ fn use_now(running: bool) -> Option<f64> {
         struct NowGuard {
             timer: Rc<RefCell<Option<Timer>>>,
             sample_fn: SampleSlot,
-            _vis: Option<Listener>,
+            _vis: dom::VisibilityChangeGuard,
         }
 
         impl Drop for NowGuard {
@@ -982,8 +969,7 @@ fn use_now(running: bool) -> Option<f64> {
             *sample_fn.borrow_mut() = Some(Rc::clone(&tick));
             let first = Rc::clone(&tick);
             *slot.borrow_mut() = Some(timer::after(0.0, move || first()));
-            let vis = dom::document()
-                .map(|doc| dom::listen(&doc, "visibilitychange", move |_: web_sys::Event| tick()));
+            let vis = dom::on_visibility_change(move || tick());
             guard.set(Some(NowGuard {
                 timer: slot,
                 sample_fn,

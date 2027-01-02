@@ -202,14 +202,15 @@ pub fn RadioGroup(
         set_selected.call(Some(next));
     });
 
-    let mut name_sig = use_signal(|| name.clone());
-    let mut form_sig = use_signal(|| form.clone());
-    if *name_sig.peek() != name {
-        name_sig.set(name.clone());
-    }
-    if *form_sig.peek() != form {
-        form_sig.set(form.clone());
-    }
+    let name_sig = use_signal(|| name.clone());
+    let form_sig = use_signal(|| form.clone());
+    use_effect(use_reactive(
+        (&name, &form),
+        move |(next_name, next_form)| {
+            crate::hooks::set_if_changed(name_sig, next_name);
+            crate::hooks::set_if_changed(form_sig, next_form);
+        },
+    ));
 
     let mut root_el = use_signal(|| None::<HtmlElement>);
     crate::form::use_form_reset(root_el.into(), form, reset);

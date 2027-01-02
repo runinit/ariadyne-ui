@@ -50,14 +50,15 @@ pub fn WarpText(
         let _ = event;
     };
 
-    let mut pace_sig = use_signal(|| pace);
-    if *pace_sig.peek() != pace {
-        pace_sig.set(pace);
-    }
-    let mut scale_sig = use_signal(|| scale);
-    if *scale_sig.peek() != scale {
-        scale_sig.set(scale);
-    }
+    let pace_sig = use_signal(|| pace);
+    let scale_sig = use_signal(|| scale);
+    use_effect(use_reactive(
+        (&pace, &scale),
+        move |(next_pace, next_scale)| {
+            ariadyne_foundation::hooks::set_if_changed(pace_sig, next_pace);
+            ariadyne_foundation::hooks::set_if_changed(scale_sig, next_scale);
+        },
+    ));
 
     let active_clock =
         use_memo(move || (handle.running)() && pace_sig() > 0.0 && scale_sig() > 0.0);

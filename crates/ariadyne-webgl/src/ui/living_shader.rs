@@ -195,12 +195,98 @@ pub fn use_living_shader(
     }
 }
 
+#[cfg(any(test, target_arch = "wasm32"))]
+fn hex_digit(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
+#[cfg(any(test, target_arch = "wasm32"))]
+fn parse_channel(token: &str, scale: f32) -> Option<f32> {
+    let (v, denom) = match token.strip_suffix('%') {
+        Some(pct) => (pct.trim().parse::<f32>().ok()?, 100.0),
+        None => (token.parse::<f32>().ok()?, scale),
+    };
+    v.is_finite().then_some((v / denom).clamp(0.0, 1.0))
+}
+
+#[cfg(any(test, target_arch = "wasm32"))]
+fn parse_rgb_body(body: &str, scale: f32, allow_comma_alpha: bool) -> Option<[f32; 3]> {
+    let (rgb_part, has_slash) = match body.split_once('/') {
+        Some((rgb, alpha)) => {
+            let _ = parse_channel(alpha.trim(), 1.0)?;
+            (rgb.trim(), true)
+        }
+        None => (body.trim(), false),
+    };
+    let mut parts = rgb_part
+        .split(|c: char| c == ',' || c.is_ascii_whitespace())
+        .filter(|s| !s.is_empty());
+    let r = parse_channel(parts.next()?, scale)?;
+    let g = parse_channel(parts.next()?, scale)?;
+    let b = parse_channel(parts.next()?, scale)?;
+    match parts.next() {
+        None => Some([r, g, b]),
+        Some(alpha) if allow_comma_alpha && !has_slash => {
+            let _ = parse_channel(alpha, 1.0)?;
+            parts.next().is_none().then_some([r, g, b])
+        }
+        Some(_) => None,
+    }
+}
+
+/// Parses hex, `rgb()`/`rgba()`, and `color(srgb ...)` strings without GPU readback.
+#[cfg(any(test, target_arch = "wasm32"))]
+pub(crate) fn parse_css_color_rgb(raw: &str) -> Option<[f32; 3]> {
+    let s = raw.trim();
+    if let Some(hex) = s.strip_prefix('#') {
+        let b = hex.as_bytes();
+        return match b.len() {
+            3 | 4 => Some([
+                f32::from(hex_digit(b[0])? * 17) / 255.0,
+                f32::from(hex_digit(b[1])? * 17) / 255.0,
+                f32::from(hex_digit(b[2])? * 17) / 255.0,
+            ]),
+            6 | 8 => Some([
+                f32::from(hex_digit(b[0])? * 16 + hex_digit(b[1])?) / 255.0,
+                f32::from(hex_digit(b[2])? * 16 + hex_digit(b[3])?) / 255.0,
+                f32::from(hex_digit(b[4])? * 16 + hex_digit(b[5])?) / 255.0,
+            ]),
+            _ => None,
+        };
+    }
+    let lower = s.to_ascii_lowercase();
+    if let Some(inner) = lower
+        .strip_prefix("rgb(")
+        .or_else(|| lower.strip_prefix("rgba("))
+        .and_then(|rest| rest.strip_suffix(')'))
+    {
+        return parse_rgb_body(inner, 255.0, true);
+    }
+    if let Some(inner) = lower
+        .strip_prefix("color(")
+        .and_then(|rest| rest.strip_suffix(')'))
+    {
+        let after_space = inner.trim_start().strip_prefix("srgb")?;
+        if !after_space.starts_with(char::is_whitespace) {
+            return None;
+        }
+        return parse_rgb_body(after_space, 1.0, false);
+    }
+    None
+}
+
 /// WebGL resources shared by fields and scenes.
 #[cfg(target_arch = "wasm32")]
 pub(crate) mod gl {
     use crate::motion::browser::{dom, priority};
     use std::{
-        cell::{Cell, OnceCell},
+        cell::{Cell, OnceCell, RefCell},
+        collections::HashMap,
         rc::Rc,
     };
     use wasm_bindgen::{JsCast, JsValue, closure::Closure};
@@ -403,15 +489,27 @@ pub(crate) mod gl {
         }
     }
 
-    /// A detached pixel for resolving browser CSS colors into shader uniforms.
-    pub struct ColorProbe {
-        _canvas: HtmlCanvasElement,
-        context: CanvasRenderingContext2d,
+    /// Acquire a 2D canvas context configured for frequent CPU readback.
+    pub fn context_2d_readback(canvas: &HtmlCanvasElement) -> Option<CanvasRenderingContext2d> {
+        let attrs = js_sys::Object::new();
+        js_sys::Reflect::set(&attrs, &"willReadFrequently".into(), &JsValue::TRUE).ok()?;
+        canvas
+            .get_context_with_context_options("2d", &attrs)
+            .ok()??
+            .dyn_into()
+            .ok()
     }
 
-    impl ColorProbe {
-        /// Allocate one reusable readback surface.
-        pub fn new() -> Option<Self> {
+    const COLOR_CACHE_LIMIT: usize = 256;
+
+    struct SharedColorProbe {
+        _canvas: HtmlCanvasElement,
+        context: CanvasRenderingContext2d,
+        cache: HashMap<String, [f32; 3]>,
+    }
+
+    impl SharedColorProbe {
+        fn new() -> Option<Self> {
             let canvas = dom::document()?
                 .create_element("canvas")
                 .ok()?
@@ -419,33 +517,80 @@ pub(crate) mod gl {
                 .ok()?;
             canvas.set_width(1);
             canvas.set_height(1);
-            let attrs = js_sys::Object::new();
-            js_sys::Reflect::set(&attrs, &"willReadFrequently".into(), &JsValue::TRUE).ok()?;
-            let context = canvas
-                .get_context_with_context_options("2d", &attrs)
-                .ok()??
-                .dyn_into()
-                .ok()?;
+            let context = context_2d_readback(&canvas)?;
             Some(Self {
                 _canvas: canvas,
                 context,
+                cache: HashMap::new(),
+            })
+        }
+
+        fn resolve_rgb(&mut self, value: &str, fallback: &str) -> [f32; 3] {
+            let mut key = String::with_capacity(value.len() + fallback.len() + 1);
+            key.push_str(value);
+            key.push('\0');
+            key.push_str(fallback);
+            if let Some(&cached) = self.cache.get(&key) {
+                return cached;
+            }
+            let ctx = &self.context;
+            ctx.set_fill_style_str(fallback);
+            if !value.is_empty() {
+                ctx.set_fill_style_str(value);
+            }
+            let rgb = ctx
+                .fill_style()
+                .as_string()
+                .and_then(|normalized| super::parse_css_color_rgb(&normalized))
+                .unwrap_or_else(|| {
+                    ctx.clear_rect(0.0, 0.0, 1.0, 1.0);
+                    ctx.fill_rect(0.0, 0.0, 1.0, 1.0);
+                    let Ok(image) = ctx.get_image_data(0.0, 0.0, 1.0, 1.0) else {
+                        return [0.8; 3];
+                    };
+                    let pixel = image.data();
+                    std::array::from_fn(|i| f32::from(pixel.0[i]) / 255.0)
+                });
+            if self.cache.len() >= COLOR_CACHE_LIMIT {
+                self.cache.clear();
+            }
+            self.cache.insert(key, rgb);
+            rgb
+        }
+    }
+
+    thread_local! {
+        static COLOR_PROBE: RefCell<Option<SharedColorProbe>> = const { RefCell::new(None) };
+    }
+
+    /// Lightweight handle to the shared thread-local CSS color probe and bounded cache.
+    pub struct ColorProbe;
+
+    impl ColorProbe {
+        /// Ensure the shared readback surface is available.
+        pub fn new() -> Option<Self> {
+            COLOR_PROBE.with(|slot| {
+                let mut guard = slot.borrow_mut();
+                if guard.is_none() {
+                    *guard = SharedColorProbe::new();
+                }
+                guard.is_some().then_some(Self)
             })
         }
 
         /// Resolve a CSS color, retaining the fallback fill when the value is invalid.
         pub fn resolve_rgb(&self, value: &str, fallback: &str) -> [f32; 3] {
-            let ctx = &self.context;
-            ctx.clear_rect(0.0, 0.0, 1.0, 1.0);
-            ctx.set_fill_style_str(fallback);
-            if !value.is_empty() {
-                ctx.set_fill_style_str(value);
+            if !value.is_empty()
+                && let Some(rgb) = super::parse_css_color_rgb(value)
+            {
+                return rgb;
             }
-            ctx.fill_rect(0.0, 0.0, 1.0, 1.0);
-            let Ok(image) = ctx.get_image_data(0.0, 0.0, 1.0, 1.0) else {
-                return [0.8; 3];
-            };
-            let pixel = image.data();
-            std::array::from_fn(|i| f32::from(pixel.0[i]) / 255.0)
+            COLOR_PROBE.with(|slot| {
+                let mut guard = slot.borrow_mut();
+                guard
+                    .as_mut()
+                    .map_or([0.8; 3], |probe| probe.resolve_rgb(value, fallback))
+            })
         }
     }
 }
@@ -957,5 +1102,48 @@ mod tests {
         assert_eq!(LivingShaderStatus::Webgl.as_str(), "webgl");
         assert_eq!(LivingShaderStatus::Fallback.as_str(), "fallback");
         assert_eq!(LivingShaderStatus::Lost.as_str(), "lost");
+    }
+
+    #[test]
+    fn color_probe_parses_css_formats_and_rejects_exotic() {
+        let approx = |a: [f32; 3], b: [f32; 3]| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-4);
+        assert_eq!(
+            parse_css_color_rgb("#f0a"),
+            Some([1.0, 0.0, f32::from(0xaa_u8) / 255.0])
+        );
+        assert_eq!(
+            parse_css_color_rgb("#f0a8"),
+            Some([1.0, 0.0, f32::from(0xaa_u8) / 255.0])
+        );
+        assert_eq!(
+            parse_css_color_rgb("#00ff80"),
+            Some([0.0, 1.0, 128.0 / 255.0])
+        );
+        assert_eq!(
+            parse_css_color_rgb("#00ff80cc"),
+            Some([0.0, 1.0, 128.0 / 255.0])
+        );
+        assert_eq!(
+            parse_css_color_rgb("rgb(255, 0, 128)"),
+            Some([1.0, 0.0, 128.0 / 255.0])
+        );
+        assert_eq!(
+            parse_css_color_rgb("rgba(255, 0, 128, 0.5)"),
+            Some([1.0, 0.0, 128.0 / 255.0])
+        );
+        assert_eq!(
+            parse_css_color_rgb("rgb(100% 0% 50% / 50%)"),
+            Some([1.0, 0.0, 0.5])
+        );
+        assert!(
+            parse_css_color_rgb("color(srgb 0.2 0.4 0.6 / 0.8)")
+                .is_some_and(|rgb| approx(rgb, [0.2, 0.4, 0.6]))
+        );
+        assert!(parse_css_color_rgb("color(srgb-linear 0.2 0.4 0.6)").is_none());
+        assert!(parse_css_color_rgb("oklch(0.7 0.15 200)").is_none());
+        assert!(parse_css_color_rgb("oklab(0.6 -0.1 0.1)").is_none());
+        assert!(parse_css_color_rgb("not-a-color").is_none());
+        assert!(parse_css_color_rgb("#12").is_none());
+        assert!(parse_css_color_rgb("rgb(1, 2, 3, 4, 5)").is_none());
     }
 }

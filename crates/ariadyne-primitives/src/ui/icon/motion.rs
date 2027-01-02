@@ -676,7 +676,7 @@ impl Feedback {
 /// Moves an icon when its control is hovered, focused or pressed, until dropped.
 pub(super) struct FeedbackGuard {
     state: Rc<Feedback>,
-    _listeners: Vec<Listener>,
+    _registration: FeedbackRegistration,
     _visibility: Option<Visibility>,
     _changes: Option<dom::AncestorWatch>,
 }
@@ -684,6 +684,166 @@ pub(super) struct FeedbackGuard {
 impl Drop for FeedbackGuard {
     fn drop(&mut self) {
         self.state.stop();
+    }
+}
+
+fn is_press_key(event: &KeyboardEvent) -> bool {
+    matches!(event.key().as_str(), "Enter" | " ")
+}
+
+#[derive(Default)]
+struct FeedbackHub {
+    next_id: u64,
+    entries: Vec<(u64, Rc<Feedback>)>,
+    listeners: Vec<Listener>,
+    visibility: Option<dom::VisibilityChangeGuard>,
+}
+
+thread_local! {
+    static FEEDBACK_HUB: RefCell<FeedbackHub> = const {
+        RefCell::new(FeedbackHub {
+            next_id: 0,
+            entries: Vec::new(),
+            listeners: Vec::new(),
+            visibility: None,
+        })
+    };
+}
+
+fn matching_feedback(event: &Event, mut pred: impl FnMut(&Feedback) -> bool) -> Vec<Rc<Feedback>> {
+    let target = event
+        .target()
+        .and_then(|t| t.dyn_into::<web_sys::Node>().ok());
+    let Some(target) = target else {
+        return Vec::new();
+    };
+    FEEDBACK_HUB.with(|hub| {
+        let Ok(hub) = hub.try_borrow() else {
+            return Vec::new();
+        };
+        hub.entries
+            .iter()
+            .filter(|(_, state)| state.control.contains(Some(&target)) && pred(state))
+            .map(|(_, state)| Rc::clone(state))
+            .collect()
+    })
+}
+
+fn install_feedback_hub(hub: &mut FeedbackHub) {
+    if !hub.listeners.is_empty() {
+        return;
+    }
+    let Some(doc) = dom::document() else {
+        return;
+    };
+    hub.listeners = vec![
+        dom::capture(&doc, "pointerover", |event: PointerEvent| {
+            if event.pointer_type() == "touch" {
+                return;
+            }
+            let related = event
+                .related_target()
+                .and_then(|t| t.dyn_into::<web_sys::Node>().ok());
+            for state in matching_feedback(&event, |s| !s.control.contains(related.as_ref())) {
+                state.start(Cause::Hover);
+            }
+        }),
+        dom::capture(&doc, "pointerout", |event: PointerEvent| {
+            let related = event
+                .related_target()
+                .and_then(|t| t.dyn_into::<web_sys::Node>().ok());
+            for state in matching_feedback(&event, |s| !s.control.contains(related.as_ref())) {
+                state.stop();
+            }
+        }),
+        dom::listen(&doc, "focusin", |event: Event| {
+            for state in matching_feedback(&event, |_| true) {
+                state.start(Cause::Focus);
+            }
+        }),
+        dom::listen(&doc, "focusout", |event: FocusEvent| {
+            let next = event
+                .related_target()
+                .and_then(|t| t.dyn_into::<web_sys::Node>().ok());
+            for state in matching_feedback(&event, |s| !s.control.contains(next.as_ref())) {
+                state.stop();
+            }
+        }),
+        dom::listen(&doc, "keydown", |event: KeyboardEvent| {
+            if event.repeat() || !is_press_key(&event) {
+                return;
+            }
+            for state in matching_feedback(&event, |_| true) {
+                state.key_release.take();
+                state.pressed_key.set(true);
+                state.start(Cause::Press);
+            }
+        }),
+        dom::listen(&doc, "keyup", |event: KeyboardEvent| {
+            if !is_press_key(&event) {
+                return;
+            }
+            for state in matching_feedback(&event, |_| true) {
+                let released = Rc::downgrade(&state);
+                *state.key_release.borrow_mut() = Some(timer::after(0.0, move || {
+                    if let Some(state) = released.upgrade() {
+                        state.pressed_key.set(false);
+                    }
+                }));
+            }
+        }),
+        dom::listen(&doc, "click", |event: Event| {
+            for state in matching_feedback(&event, |_| true) {
+                state.key_release.take();
+                if !state.pressed_key.replace(false) {
+                    state.start(Cause::Press);
+                }
+            }
+        }),
+    ];
+    hub.visibility = Some(dom::on_visibility_change(|| {
+        if !dom::hidden() {
+            return;
+        }
+        let entries: Vec<Rc<Feedback>> = FEEDBACK_HUB.with(|hub| {
+            let Ok(hub) = hub.try_borrow() else {
+                return Vec::new();
+            };
+            hub.entries.iter().map(|(_, s)| Rc::clone(s)).collect()
+        });
+        for state in entries {
+            state.stop();
+        }
+    }));
+}
+
+struct FeedbackRegistration(u64);
+
+impl FeedbackRegistration {
+    fn register(state: Rc<Feedback>) -> Self {
+        let id = FEEDBACK_HUB.with(|hub| {
+            let mut hub = hub.borrow_mut();
+            install_feedback_hub(&mut hub);
+            hub.next_id = hub.next_id.wrapping_add(1).max(1);
+            let id = hub.next_id;
+            hub.entries.push((id, state));
+            id
+        });
+        Self(id)
+    }
+}
+
+impl Drop for FeedbackRegistration {
+    fn drop(&mut self) {
+        let _ = FEEDBACK_HUB.try_with(|hub| {
+            if let Ok(mut hub) = hub.try_borrow_mut() {
+                hub.entries.retain(|(id, _)| *id != self.0);
+                if hub.entries.is_empty() {
+                    hub.listeners.clear();
+                    hub.visibility = None;
+                }
+            }
+        });
     }
 }
 
@@ -718,78 +878,7 @@ pub(super) fn feedback(
         pressed_key: Cell::new(false),
         key_release: RefCell::default(),
     });
-    let on = |f: fn(&Rc<Feedback>, Event)| {
-        let state = state.clone();
-        move |event: Event| f(&state, event)
-    };
-    let is_press = |event: &KeyboardEvent| ["Enter", " "].contains(&event.key().as_str());
-    let mut listeners = vec![
-        dom::listen(
-            &control,
-            "pointerenter",
-            on(|s, event| {
-                if event.unchecked_ref::<PointerEvent>().pointer_type() != "touch" {
-                    s.start(Cause::Hover);
-                }
-            }),
-        ),
-        dom::listen(&control, "pointerleave", on(|s, _| s.stop())),
-        dom::listen(&control, "focusin", on(|s, _| s.start(Cause::Focus))),
-        dom::listen(
-            &control,
-            "focusout",
-            on(|s, event| {
-                let next = event.unchecked_ref::<FocusEvent>().related_target();
-                if !s.control.contains(next.as_ref().and_then(|t| t.dyn_ref())) {
-                    s.stop();
-                }
-            }),
-        ),
-        dom::listen(&control, "keydown", {
-            let state = state.clone();
-            move |event: KeyboardEvent| {
-                if !event.repeat() && is_press(&event) {
-                    state.key_release.take();
-                    state.pressed_key.set(true);
-                    state.start(Cause::Press);
-                }
-            }
-        }),
-        dom::listen(&control, "keyup", {
-            let state = state.clone();
-            move |event: KeyboardEvent| {
-                if is_press(&event) {
-                    let released = Rc::downgrade(&state);
-                    *state.key_release.borrow_mut() = Some(timer::after(0.0, move || {
-                        if let Some(state) = released.upgrade() {
-                            state.pressed_key.set(false);
-                        }
-                    }));
-                }
-            }
-        }),
-        dom::listen(
-            &control,
-            "click",
-            on(|s, _| {
-                s.key_release.take();
-                if !s.pressed_key.replace(false) {
-                    s.start(Cause::Press);
-                }
-            }),
-        ),
-    ];
-    listeners.extend(dom::document().map(|document| {
-        dom::listen(
-            &document,
-            "visibilitychange",
-            on(|s, _| {
-                if dom::hidden() {
-                    s.stop();
-                }
-            }),
-        )
-    }));
+    let registration = FeedbackRegistration::register(Rc::clone(&state));
     let visibility = Visibility::new(svg, 0.1, {
         let state = state.clone();
         move |in_view| {
@@ -809,7 +898,7 @@ pub(super) fn feedback(
     });
     Some(FeedbackGuard {
         state,
-        _listeners: listeners,
+        _registration: registration,
         _visibility: visibility,
         _changes: changes,
     })

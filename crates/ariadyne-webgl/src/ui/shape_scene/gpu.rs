@@ -9,7 +9,7 @@ use crate::{
     },
 };
 use js_sys::{Float32Array, Uint16Array};
-use std::collections::HashMap;
+use std::{cell::RefCell, collections::HashMap, rc::Rc};
 use web_sys::{
     HtmlCanvasElement, HtmlElement, WebGl2RenderingContext as Gl, WebGlBuffer, WebGlFramebuffer,
     WebGlProgram, WebGlRenderbuffer, WebGlShader, WebGlTexture, WebGlUniformLocation,
@@ -108,12 +108,12 @@ impl Resources {
         (gl.check_framebuffer_status(Gl::FRAMEBUFFER) == Gl::FRAMEBUFFER_COMPLETE).then_some(())
     }
 
-    fn upload(&mut self, mesh: ExtrudedMesh) -> Option<i32> {
+    fn upload(&mut self, mesh: &ExtrudedMesh) -> Option<i32> {
         let gl = &self.gl;
         let program = &self.program.as_ref()?.0;
         self.arrays.push(gl.create_vertex_array()?);
         gl.bind_vertex_array(self.arrays.last());
-        for (name, data) in [("position", mesh.positions), ("normal", mesh.normals)] {
+        for (name, data) in [("position", &mesh.positions), ("normal", &mesh.normals)] {
             let index = u32::try_from(gl.get_attrib_location(program, name)).ok()?;
             self.buffers.push(gl.create_buffer()?);
             gl.bind_buffer(Gl::ARRAY_BUFFER, self.buffers.last());
@@ -134,6 +134,22 @@ impl Resources {
         );
         i32::try_from(mesh.indices.len()).ok()
     }
+}
+
+thread_local! {
+    static MESH_CACHE: RefCell<HashMap<SceneShape, Rc<ExtrudedMesh>>> = RefCell::default();
+}
+
+fn cached_mesh(piece: SceneShape) -> Option<Rc<ExtrudedMesh>> {
+    if let Some(cached) = MESH_CACHE.with(|cache| cache.borrow().get(&piece).cloned()) {
+        return Some(cached);
+    }
+    let path = shapes::find(piece.as_str())?.path();
+    let mesh = Rc::new(extrude_svg_path_d(&path, &shape_scene_extrude_options()).ok()?);
+    MESH_CACHE.with(|cache| {
+        cache.borrow_mut().insert(piece, Rc::clone(&mesh));
+    });
+    Some(mesh)
 }
 
 pub(super) enum DrawOutcome {
@@ -188,12 +204,11 @@ impl Engine {
         .collect::<Option<HashMap<_, _>>>()?;
         gl.uniform1i(uniforms.get("shadowMap"), 0);
         let mut counts = Vec::new();
-        for piece in pieces {
-            let path = shapes::find(piece.as_str())?.path();
-            let mesh = extrude_svg_path_d(&path, &shape_scene_extrude_options()).ok()?;
-            counts.push(resources.upload(mesh)?);
+        for &piece in pieces {
+            let mesh = cached_mesh(piece)?;
+            counts.push(resources.upload(&mesh)?);
         }
-        resources.upload(ExtrudedMesh {
+        resources.upload(&ExtrudedMesh {
             positions: vec![
                 -12., -12., -1.35, 12., -12., -1.35, 12., 12., -1.35, -12., 12., -1.35,
             ],

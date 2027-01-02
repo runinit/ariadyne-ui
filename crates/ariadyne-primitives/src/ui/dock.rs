@@ -307,11 +307,13 @@ pub fn Dock(
     let mut scales = use_signal(|| vec![1.0; item_count]);
 
     // Keep scales length aligned when items are added or removed.
-    if scales.peek().len() != item_count {
-        let mut next = scales.peek().clone();
-        next.resize(item_count, 1.0);
-        scales.set(next);
-    }
+    use_effect(use_reactive(&item_count, move |len| {
+        if scales.peek().len() != len {
+            let mut next = scales.peek().clone();
+            next.resize(len, 1.0);
+            scales.set(next);
+        }
+    }));
 
     let choreography = use_choreography();
     let quiet = choreography().quiet;
@@ -408,7 +410,7 @@ pub fn Dock(
     });
 
     // Observe inherited `dir` changes on this element and its ancestors when `dir` is unset.
-    let mut dir_observer = use_hook(|| CopyValue::new(None::<dom::Mutations>));
+    let mut dir_observer = use_hook(|| CopyValue::new(None::<dom::AncestorWatch>));
     use_effect(use_reactive!(|(explicit_dir,)| {
         dir_observer.set(None);
         if !BROWSER || explicit_dir.is_some() {
@@ -431,14 +433,7 @@ pub fn Dock(
             }
         };
         read();
-        if let Some(observer) = dom::Mutations::new(move |_| read()) {
-            use dom::ElementExt;
-            observer.attributes(&el, &["dir"]);
-            for ancestor in el.ancestors() {
-                observer.attributes(&ancestor, &["dir"]);
-            }
-            dir_observer.set(Some(observer));
-        }
+        dir_observer.set(dom::AncestorWatch::new(el.as_ref(), None, &["dir"], read));
     }));
 
     let press_leave = Rc::clone(&pointer_press);

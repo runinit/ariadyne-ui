@@ -403,26 +403,21 @@ pub fn WordRelay(
         word_count,
     );
     let motion_quiet = !stage_val.enabled || !stage_val.in_view || paused_val;
-    let mut auto_sig = use_signal(|| auto);
-    if *auto_sig.peek() != auto {
-        auto_sig.set(auto);
-    }
-    let mut loop_sig = use_signal(|| loop_phrases);
-    if *loop_sig.peek() != loop_phrases {
-        loop_sig.set(loop_phrases);
-    }
-    let mut interval_sig = use_signal(|| interval);
-    if *interval_sig.peek() != interval {
-        interval_sig.set(interval);
-    }
-    let mut duration_sig = use_signal(|| duration);
-    if *duration_sig.peek() != duration {
-        duration_sig.set(duration);
-    }
-    let mut stagger_sig = use_signal(|| stagger);
-    if *stagger_sig.peek() != stagger {
-        stagger_sig.set(stagger);
-    }
+    let auto_sig = use_signal(|| auto);
+    let loop_sig = use_signal(|| loop_phrases);
+    let interval_sig = use_signal(|| interval);
+    let duration_sig = use_signal(|| duration);
+    let stagger_sig = use_signal(|| stagger);
+    use_effect(use_reactive(
+        (&auto, &loop_phrases, &interval, &duration, &stagger),
+        move |(auto, loop_phrases, interval, duration, stagger)| {
+            ariadyne_foundation::hooks::set_if_changed(auto_sig, auto);
+            ariadyne_foundation::hooks::set_if_changed(loop_sig, loop_phrases);
+            ariadyne_foundation::hooks::set_if_changed(interval_sig, interval);
+            ariadyne_foundation::hooks::set_if_changed(duration_sig, duration);
+            ariadyne_foundation::hooks::set_if_changed(stagger_sig, stagger);
+        },
+    ));
     let running = auto
         && !paused_val
         && !hovered()

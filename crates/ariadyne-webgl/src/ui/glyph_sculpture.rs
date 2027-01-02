@@ -12,7 +12,10 @@ use super::sculpture_core::{
     sculpture_characters, sculpture_grid, sculpture_number, sculpture_print, sculpture_print_path,
 };
 use crate::attributes::attributes;
-use crate::{attributes::merge, motion::use_motion_visibility};
+use crate::{
+    attributes::merge,
+    motion::{BROWSER, use_motion_visibility},
+};
 use dioxus::prelude::*;
 use std::rc::Rc;
 
@@ -287,17 +290,17 @@ pub fn SculptureSurface(
         let _ = pointer_tracking;
         use_callback(|_: MountedEvent| {})
     };
-    let live_canvas = renderer() == "canvas2d" && has_mesh;
-    let mut fallback_cache = use_hook(|| CopyValue::new(None::<Result<Still, String>>));
+    // Keep the static still preview for SSR and Canvas2D fallback only; skip eager CPU
+    // rasterization while pending or rendering live on canvas.
+    let needs_still = !BROWSER || renderer() == "fallback";
     let fallback = use_memo(use_reactive(
-        (&surface_options, &view, &live_canvas),
-        move |(options, view, live_canvas)| {
-            if live_canvas && let Some(cached) = fallback_cache.peek().clone() {
-                return cached;
+        (&surface_options, &view, &needs_still),
+        move |(options, view, needs_still)| -> Result<Option<Still>, String> {
+            let mesh = mesh()?;
+            if !needs_still {
+                return Ok(None);
             }
-            let next = mesh().map(|mesh| still(&mesh, options, view));
-            fallback_cache.set(Some(next.clone()));
-            next
+            Ok(Some(still(&mesh, options, view)))
         },
     ));
     let kind = surface_options.kind.as_str();
@@ -322,12 +325,13 @@ pub fn SculptureSurface(
         div { ..merge(vec![base, attributes]),
             match fallback() {
                 Err(message) => rsx! { span { "data-slot": "sculpture-error", "{message}" } },
-                Ok(Still::Text(text)) => rsx! { pre { "data-slot": "glyph-sculpture-still", "{text}" } },
-                Ok(Still::Print(bounds, path)) => rsx! {
+                Ok(Some(Still::Text(text))) => rsx! { pre { "data-slot": "glyph-sculpture-still", "{text}" } },
+                Ok(Some(Still::Print(bounds, path))) => rsx! {
                     svg { "data-slot": "sculpture-print-still", view_box: bounds,
                         path { d: path, fill: "currentColor" }
                     }
                 },
+                Ok(None) => rsx! {},
             }
             canvas { "data-slot": "glyph-sculpture-canvas", onmounted: move |event| mount.call(event) }
         }

@@ -469,11 +469,7 @@ pub fn use_stream_interval(active: ReadSignal<bool>, interval_ms: u32, on_tick: 
         use_hook(|| {
             CopyValue::new(BROWSER.then(|| {
                 let reduced = dom::on_reduced(move |_| refresh.call(()));
-                let visibility = dom::document().map(|document| {
-                    dom::listen(&document, "visibilitychange", move |_: web_sys::Event| {
-                        refresh.call(())
-                    })
-                });
+                let visibility = dom::on_visibility_change(move || refresh.call(()));
                 (reduced, visibility)
             }))
         });

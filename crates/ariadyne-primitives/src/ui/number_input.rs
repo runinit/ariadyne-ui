@@ -284,26 +284,32 @@ pub fn NumberInput(
     let scrub_ref = use_signal(|| None::<web_sys::Element>);
 
     // Sync draft when controlled value or locale changes externally.
-    {
-        let (prev_val, prev_locale, was_controlled) = previous.read().clone();
-        if !same_number(prev_val, finite) || prev_locale != locale || was_controlled != controlled {
-            let current_draft = draft.peek().clone();
-            let parsed_matches = matches!(
-                parse_number_input(&current_draft, &locale),
-                Some(parsed) if same_number(parsed, finite)
-            );
-            let locale_changed = prev_locale != locale;
-            if locale_changed
+    use_effect(use_reactive(
+        (&finite, &locale, &controlled),
+        move |(finite, locale, controlled)| {
+            let (prev_val, prev_locale, was_controlled) = previous.peek().clone();
+            if !same_number(prev_val, finite)
+                || prev_locale != locale
                 || was_controlled != controlled
-                || (controlled && (!*focused.peek() || !parsed_matches))
             {
-                let next_draft = raw_text(finite, &locale);
-                draft.set(next_draft);
-                invalid.set(false);
+                let current_draft = draft.peek().clone();
+                let parsed_matches = matches!(
+                    parse_number_input(&current_draft, &locale),
+                    Some(parsed) if same_number(parsed, finite)
+                );
+                let locale_changed = prev_locale != locale;
+                if locale_changed
+                    || was_controlled != controlled
+                    || (controlled && (!*focused.peek() || !parsed_matches))
+                {
+                    let next_draft = raw_text(finite, &locale);
+                    crate::hooks::set_if_changed(draft, next_draft);
+                    crate::hooks::set_if_changed(invalid, false);
+                }
+                previous.set((finite, locale, controlled));
             }
-            previous.set((finite, locale.clone(), controlled));
-        }
-    }
+        },
+    ));
 
     let draft_text = draft();
     #[cfg(target_arch = "wasm32")]

@@ -855,14 +855,15 @@ pub fn Select(
                 if registered_options.is_empty() && !selected_val.is_empty() {
                     option { value: selected_val.clone(), selected: true, "{selected_val}" }
                 } else {
-                    for opt in registered_options.iter() {
+                    {registered_options.iter().map(|opt| rsx! {
                         option {
+                            key: "{opt.value}",
                             value: opt.value.clone(),
                             selected: opt.value == selected_val,
                             disabled: opt.disabled,
                             "{opt.label}"
                         }
-                    }
+                    })}
                 }
             }
         }
@@ -1647,10 +1648,10 @@ pub fn SelectItem(
     });
 
     let is_disabled = (ctx.disabled)() || disabled();
-    let mut item_value_sig = use_signal(|| value.clone());
-    if *item_value_sig.peek() != value {
-        item_value_sig.set(value.clone());
-    }
+    let item_value_sig = use_signal(|| value.clone());
+    use_effect(use_reactive(&value, move |next| {
+        ariadyne_foundation::hooks::set_if_changed(item_value_sig, next);
+    }));
     let is_selected = use_memo(move || (ctx.value)() == *item_value_sig.read());
     let is_highlighted =
         use_memo(move || (ctx.highlighted)().as_deref() == Some(item_value_sig.read().as_str()));

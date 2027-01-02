@@ -15,7 +15,7 @@ use crate::{
     motion::{
         animation::Transition,
         browser::{
-            dom::{self, ElementExt, Listener, Mutations, StyleExt},
+            dom::{self, AncestorWatch, ElementExt, Listener, StyleExt},
             frame::{self, Ticker},
             lane::LiveLane,
             timer::{self, Timer},
@@ -641,7 +641,7 @@ pub fn StateChevron(
         }
     });
 
-    let mut observer = use_hook(|| CopyValue::new(None::<Mutations>));
+    let mut observer = use_hook(|| CopyValue::new(None::<AncestorWatch>));
     use_effect(move || {
         observer.set(None);
         if !BROWSER || open().is_some() {
@@ -663,10 +663,12 @@ pub fn StateChevron(
             }
         };
         sync();
-        if let Some(changes) = Mutations::new(move |_| sync()) {
-            changes.attributes(&trigger, &["data-state", "aria-expanded"]);
-            observer.set(Some(changes));
-        }
+        observer.set(AncestorWatch::new(
+            &trigger,
+            None,
+            &["data-state", "aria-expanded"],
+            sync,
+        ));
     });
 
     let expanded = open().unwrap_or_else(|| *native_open.read());

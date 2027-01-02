@@ -14,7 +14,7 @@ use crate::{
     attributes::{AsChild, Slot, merge, style},
     motion::{
         BROWSER,
-        animation::{Ease, Lane, Transition, bezier},
+        animation::{Ease, Lane, Transition},
         browser::{
             dom::{self, ElementExt, StyleExt},
             frame,
@@ -974,16 +974,15 @@ struct ContourState {
 }
 
 const SHAPE_EASE: Ease = [0.22, 0.7, 0.2, 1.0];
-const DRIFT_DURATION_MS: f64 = 4400.0;
 
-fn drift_offset(start_y: f64, dest_y: f64, elapsed_ms: f64) -> f64 {
-    let phase = (elapsed_ms % DRIFT_DURATION_MS) / (DRIFT_DURATION_MS / 3.0);
-    let seg = phase.floor() as usize;
-    let eased = bezier(choreography::ease::IN_OUT, phase.fract());
-    match seg {
-        0 => start_y + ((dest_y - 4.0) - start_y) * eased,
-        1 => (dest_y - 4.0) + ((dest_y + 2.0) - (dest_y - 4.0)) * eased,
-        _ => (dest_y + 2.0) + (dest_y - (dest_y + 2.0)) * eased,
+fn set_floating(node: &HtmlElement, floating: bool) {
+    if floating {
+        node.style_to("--assembly-float-amp", "4px");
+        node.style_to("--assembly-float-dur", "4.4s");
+        node.style_to("--assembly-float-delay", "0s");
+        node.attr("data-assembly-floating", "true");
+    } else {
+        let _ = node.remove_attribute("data-assembly-floating");
     }
 }
 
@@ -1031,7 +1030,6 @@ struct PartMotion {
     content_opacity: Lane,
     opacity: Lane,
     paint: Lane,
-    drifted_y: Option<f64>,
     contour: ContourState,
     shape_endpoints: (ContourPoints, ContourPoints),
     paint_state: Rc<RefCell<Option<PaintState>>>,
@@ -1193,7 +1191,7 @@ struct PartDriver {
     paint_state: Rc<RefCell<Option<PaintState>>>,
     has_traveled: bool,
     was_released: bool,
-    theme_observer: Option<dom::Mutations>,
+    theme_observer: Option<dom::ThemeObserver>,
     last_target: Option<PartTarget>,
 }
 
@@ -1237,7 +1235,6 @@ impl PartDriver {
             content_opacity: Lane::new(initial_content_opacity),
             opacity: Lane::new(1.0),
             paint: Lane::new(0.0),
-            drifted_y: None,
             contour: ContourState {
                 last: initial_points,
                 has_clip: !released,
@@ -1278,10 +1275,9 @@ impl PartDriver {
 
     fn watch_theme(&mut self, arriving: bool, tone: AssemblyPartTone) {
         self.theme_observer = None;
-        let Some(root) = dom::root() else { return };
         let node = self.node.clone();
         let paint_state = self.paint_state.clone();
-        let observer = dom::Mutations::new(move |_| {
+        self.theme_observer = Some(dom::ThemeObserver::new(self.node.as_ref(), move || {
             let mut guard = paint_state.borrow_mut();
             let Some(st) = guard.as_mut() else { return };
             if st.now >= 1.0 {
@@ -1294,11 +1290,7 @@ impl PartDriver {
             };
             st.end = sample_target(&node, arriving, tone);
             st.from = st.now;
-        });
-        if let Some(observer) = observer {
-            observer.attributes(root.as_ref(), &["data-mode", "data-skin", "style"]);
-            self.theme_observer = Some(observer);
-        }
+        }));
     }
 
     fn apply(&mut self, target: PartTarget) {
@@ -1327,9 +1319,7 @@ impl PartDriver {
             if let Some(slot) = &m.pose_slot {
                 slot.set_identity(&target.identity, target.present);
             }
-            if let Some(drifted_y) = m.drifted_y.take() {
-                m.y.jump(drifted_y);
-            }
+            set_floating(&m.node, false);
 
             if target.released || target.quiet || target.immediate {
                 self.theme_observer = None;
@@ -1531,7 +1521,6 @@ impl PartDriver {
                     };
                     let mut progress_cb: Option<(Callback<f64>, f64)> = None;
                     let mut settled_cb: Option<(PartCallbacks, bool)> = None;
-                    let mut start_drift: Option<(u64, AssemblyRect)> = None;
                     {
                         let Ok(mut m_guard) = motion_rc.try_borrow_mut() else {
                             return;
@@ -1611,7 +1600,7 @@ impl PartDriver {
                             m.update_pose(dest);
                             settled_cb = Some((m.callbacks, m.present));
                             if m.present && m.floating {
-                                start_drift = Some((next_gen, dest));
+                                set_floating(&m.node, true);
                             }
                         }
                     }
@@ -1630,54 +1619,6 @@ impl PartDriver {
                         } else if let Some(cb) = cbs.on_exit_complete {
                             cb.call(());
                         }
-                    }
-                    if let Some((drift_gen, dest)) = start_drift {
-                        let Ok(mut m) = motion_rc.try_borrow_mut() else {
-                            return;
-                        };
-                        if m.generation != drift_gen {
-                            return;
-                        }
-                        let drift_weak = Rc::downgrade(&motion_rc);
-                        let drift_ticker = frame::repeat(move |elapsed| {
-                            let Some(rc) = drift_weak.upgrade() else {
-                                return;
-                            };
-                            let Ok(mut m_guard) = rc.try_borrow_mut() else {
-                                return;
-                            };
-                            let m = &mut *m_guard;
-                            if m.generation != drift_gen {
-                                m.ticker = None;
-                                return;
-                            }
-                            let y = drift_offset(dest.y, dest.y, elapsed);
-                            let dy = y - dest.y;
-                            m.drifted_y = Some(y);
-                            if dy.abs() <= 1e-6 {
-                                m.set_rotation_var(dest.rotate);
-                                m.clear_gpu_transform();
-                            } else {
-                                m.set_rotate_override("none");
-                                write_part_transform(
-                                    &mut m.transform_buf,
-                                    PartTransform {
-                                        dx: 0.0,
-                                        dy,
-                                        sx: 1.0,
-                                        sy: 1.0,
-                                        rotate: dest.rotate,
-                                    },
-                                );
-                                if m.last_transform != m.transform_buf {
-                                    m.last_transform.clear();
-                                    m.last_transform.push_str(&m.transform_buf);
-                                    m.node.style_to("transform", &m.transform_buf);
-                                }
-                            }
-                            m.update_pose(AssemblyRect { y, ..dest });
-                        });
-                        m.ticker = Some(drift_ticker);
                     }
                 });
                 m.ticker = Some(ticker);
@@ -1707,6 +1648,7 @@ impl PartDriver {
 impl Drop for PartDriver {
     fn drop(&mut self) {
         self.theme_observer = None;
+        set_floating(&self.node, false);
         if let Ok(mut m) = self.motion.try_borrow_mut() {
             m.generation = m.generation.wrapping_add(1);
             m.ticker = None;

@@ -3,6 +3,7 @@
 use super::{SculptureView, sculpture_core::*, sculpture_renderer};
 use crate::attributes::attributes;
 use crate::attributes::merge;
+use crate::motion::BROWSER;
 use dioxus::prelude::*;
 use std::rc::Rc;
 
@@ -291,17 +292,16 @@ pub fn SculptureStage(
     } else {
         state
     };
-    // Avoid running expensive CPU software rasterization during 60fps `SculptureOrbit` drags when
-    // the live WebGL renderer is already covering the still fallback.
-    let live_webgl = state == SculptureRendererState::Webgl;
-    let mut still_cache = use_hook(|| CopyValue::new(None::<(String, String)>));
+    // Keep the static SVG preview for SSR and WebGL fallback only; skip eager CPU rasterization
+    // while the browser awaits WebGL initialization or runs live on the GPU.
+    let needs_still = !BROWSER || state == SculptureRendererState::Fallback;
     let still = use_memo(use_reactive(
-        (&surface, &view, &live_webgl),
-        move |(surface, view, live_webgl)| {
-            if live_webgl && still_cache.peek().is_some() {
-                return still_cache.peek().clone();
+        (&surface, &view, &needs_still),
+        move |(surface, view, needs_still)| {
+            if !needs_still {
+                return None;
             }
-            let next = surface.map(|mesh| {
+            surface.map(|mesh| {
                 let grid = sculpture_grid(384., 288., 4.);
                 let [pitch, turn] = sculpture_renderer::angles(view, 0., [0.; 2]);
                 let frame = rasterize_sculpture(&mesh, grid, turn, pitch, view.zoom);
@@ -310,9 +310,7 @@ pub fn SculptureStage(
                     format!("0 0 {} {}", grid.columns, grid.rows),
                     sculpture_print_path(&marks, grid.columns),
                 )
-            });
-            still_cache.set(next.clone());
-            next
+            })
         },
     ));
     use_effect(use_reactive(

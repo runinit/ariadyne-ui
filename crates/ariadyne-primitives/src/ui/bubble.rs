@@ -9,11 +9,15 @@ use crate::attributes::attributes;
 use crate::{
     attributes::{AsChild, Slot, merge},
     motion::{
-        MorphCategory, animation::bezier, browser::dom::StyleExt, choreography::ease,
-        use_choreography, use_loop, use_morph, use_motion_visibility,
+        BROWSER, MorphCategory,
+        animation::bezier,
+        browser::{dom, frame},
+        choreography::ease,
+        use_choreography, use_live_behaviour, use_morph, use_motion_visibility,
     },
 };
 use dioxus::prelude::*;
+use std::{cell::RefCell, rc::Rc};
 use wasm_bindgen::JsCast;
 use web_sys::HtmlElement;
 
@@ -87,33 +91,46 @@ pub(crate) fn typing_dot_sample(elapsed_ms: f64, index: u32) -> (f64, f64, f64) 
     (y, scale, opacity)
 }
 
-fn paint_typing(root: &HtmlElement, elapsed: Option<f64>) {
-    let Ok(dots) = root.query_selector_all(".v-bubble__typing-dot") else {
-        return;
-    };
-    for index in 0..dots.length() {
-        let Some(dot) = dots
-            .item(index)
-            .and_then(|node| node.dyn_into::<HtmlElement>().ok())
-        else {
-            continue;
-        };
-        match elapsed {
-            Some(ms) => {
-                let (y, scale, opacity) = typing_dot_sample(ms, index);
-                dot.style_to("opacity", &format!("{opacity}"));
-                let transform = if y == 0.0 && scale == 1.0 {
-                    "none".to_owned()
-                } else {
-                    format!("translateY({y}px) scale({scale})")
-                };
-                dot.style_to("transform", &transform);
-            }
-            None => {
-                dot.style_to("opacity", "0.65");
-                dot.style_to("transform", "none");
+type CachedTypingDots = Rc<RefCell<Vec<(HtmlElement, dom::CachedStyle)>>>;
+
+fn collect_typing_dots(root: &HtmlElement) -> CachedTypingDots {
+    let mut cached = Vec::with_capacity(3);
+    if let Ok(dots) = root.query_selector_all(".v-bubble__typing-dot") {
+        for index in 0..dots.length() {
+            if let Some(dot) = dots
+                .item(index)
+                .and_then(|node| node.dyn_into::<HtmlElement>().ok())
+            {
+                cached.push((dot, dom::CachedStyle::new()));
             }
         }
+    }
+    Rc::new(RefCell::new(cached))
+}
+
+fn paint_cached_typing(dots: &CachedTypingDots, elapsed_ms: f64) {
+    let Ok(mut list) = dots.try_borrow_mut() else {
+        return;
+    };
+    for (index, (dot, cache)) in list.iter_mut().enumerate() {
+        let (y, scale, opacity) = typing_dot_sample(elapsed_ms, index as u32);
+        cache.set_el(dot, "opacity", &format!("{opacity}"));
+        let transform = if y == 0.0 && scale == 1.0 {
+            "none".to_owned()
+        } else {
+            format!("translateY({y}px) scale({scale})")
+        };
+        cache.set_el(dot, "transform", &transform);
+    }
+}
+
+fn reset_cached_typing(dots: &CachedTypingDots) {
+    let Ok(mut list) = dots.try_borrow_mut() else {
+        return;
+    };
+    for (dot, cache) in list.iter_mut() {
+        cache.set_el(dot, "opacity", "0.65");
+        cache.set_el(dot, "transform", "none");
     }
 }
 
@@ -303,7 +320,44 @@ pub fn BubbleTyping(
     let (watch, stage) = use_motion_visibility();
     let timing = use_choreography();
     let active = use_memo(move || stage().enabled && stage().in_view && !timing().quiet);
-    let animate = use_loop(active.into(), paint_typing);
+    let dots_cache = use_hook(|| CopyValue::new(None::<CachedTypingDots>));
+    let animate = use_live_behaviour(move |root| {
+        if !BROWSER || !active() {
+            return None;
+        }
+        let mut cache = dots_cache;
+        let prev = cache.peek().clone();
+        let cached = match prev {
+            Some(list)
+                if !list.borrow().is_empty()
+                    && list.borrow().iter().all(|(el, _)| el.is_connected()) =>
+            {
+                list
+            }
+            _ => {
+                let found = collect_typing_dots(root);
+                let _ = cache
+                    .try_write()
+                    .map(|mut slot| *slot = Some(found.clone()));
+                found
+            }
+        };
+        let tick_dots = Rc::clone(&cached);
+        let ticker = frame::repeat_decorative(move |ms| paint_cached_typing(&tick_dots, ms));
+        struct TypingGuard {
+            _ticker: frame::Ticker,
+            dots: CachedTypingDots,
+        }
+        impl Drop for TypingGuard {
+            fn drop(&mut self) {
+                reset_cached_typing(&self.dots);
+            }
+        }
+        Some(TypingGuard {
+            _ticker: ticker,
+            dots: cached,
+        })
+    });
     let base = attributes!(span {
         class: "v-bubble__typing",
         "data-slot": "bubble-typing",

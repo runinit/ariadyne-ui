@@ -6,29 +6,32 @@ use crate::model::{
     DEFAULT_GRID_ROW_OVERSCAN, DEFAULT_GRID_VIEWPORT_HEIGHT_PX, GridCellId, GridColumn,
     GridColumnLayout, GridColumnPlacement, GridCommitDecision, GridCommitFeedback,
     GridContextualAction, GridContextualActionEvent, GridEditCommitRequest, GridPin, GridRow,
-    GridSelectionRange, GridSort, GridSortDirection, GridViewportMetrics, compute_column_layout,
-    compute_column_window, compute_row_window, next_grid_sort, resolve_selection_rect,
-    row_index_by_id, scroll_left_for_column, selected_cells_in_rect, sort_grid_rows,
+    GridSelectionRange, GridSelectionRect, GridSort, GridSortDirection, GridViewportMetrics,
+    compute_column_layout, compute_column_window, compute_row_window, next_grid_sort,
+    scroll_left_for_column,
 };
 #[cfg(target_arch = "wasm32")]
-use ariadyne_foundation::motion::focus_no_scroll;
+use ariadyne_foundation::motion::{browser::frame, focus_no_scroll};
 use ariadyne_foundation::{
     Controlled,
     attributes::{attributes, merge},
     controlled::use_controlled_state,
     event_helpers::is_key_default_prevented,
+    hooks::set_if_changed,
     id::use_instance_id,
     motion::{browser::dom, use_behaviour},
     theme::{Density, use_theme},
 };
 use ariadyne_primitives::blocks::{density_row_height_px, scroll_top_for_row};
 use dioxus::prelude::*;
+use std::{cmp::Ordering, collections::HashMap, rc::Rc};
 use wasm_bindgen::JsCast;
 use web_sys::HtmlElement;
 
 const STANDARD_HEADER_HEIGHT_PX: u32 = 44;
 const COMPACT_HEADER_HEIGHT_PX: u32 = 36;
 const DEFAULT_MEASURED_WIDTH_PX: f64 = 960.0;
+const DRAG_THRESHOLD_PX_SQ: f64 = 9.0;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct GridConfig {
@@ -49,7 +52,7 @@ struct ActiveEdit {
     pending_request_id: Option<u64>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 enum ColumnSlot {
     Spacer {
         key: &'static str,
@@ -72,6 +75,132 @@ enum ColumnSlot {
         aria_sort: Option<&'static str>,
         sort_label: String,
     },
+}
+
+#[derive(Clone, PartialEq, Eq)]
+struct RowEditState {
+    col_id: String,
+    draft: String,
+    invalid: bool,
+    pending: bool,
+}
+
+#[derive(Clone)]
+struct SharedColumns(Rc<Vec<ColumnSlot>>);
+
+impl PartialEq for SharedColumns {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0) || *self.0 == *other.0
+    }
+}
+
+fn parse_finite_number(raw: &str) -> Option<f64> {
+    let value = raw.trim().parse::<f64>().ok()?;
+    value.is_finite().then_some(value)
+}
+
+fn cmp_case_insensitive(a: &str, b: &str) -> Ordering {
+    let mut left = a.chars().flat_map(char::to_lowercase);
+    let mut right = b.chars().flat_map(char::to_lowercase);
+    loop {
+        match (left.next(), right.next()) {
+            (Some(l), Some(r)) => match l.cmp(&r) {
+                Ordering::Equal => {}
+                other => return other,
+            },
+            (Some(_), None) => return Ordering::Greater,
+            (None, Some(_)) => return Ordering::Less,
+            (None, None) => return a.cmp(b),
+        }
+    }
+}
+
+fn sort_row_indices(
+    rows: &[GridRow],
+    columns: &[GridColumn],
+    sort: Option<&GridSort>,
+) -> (Vec<usize>, HashMap<String, usize>) {
+    let mut order: Vec<usize> = (0..rows.len()).collect();
+    if let Some(sort) = sort
+        && let Some(column) = columns.iter().find(|col| col.id == sort.column_id)
+    {
+        let numeric = column.numeric;
+        let desc = sort.direction == GridSortDirection::Desc;
+        let col_id = column.id.as_str();
+        order.sort_by(|&ai, &bi| {
+            let a = &rows[ai];
+            let b = &rows[bi];
+            let av = a.cell(col_id);
+            let bv = b.cell(col_id);
+            let ordering = if numeric {
+                match (parse_finite_number(av), parse_finite_number(bv)) {
+                    (Some(la), Some(rb)) => {
+                        let cmp = la.total_cmp(&rb);
+                        if desc { cmp.reverse() } else { cmp }
+                    }
+                    (Some(_), None) => Ordering::Less,
+                    (None, Some(_)) => Ordering::Greater,
+                    (None, None) => Ordering::Equal,
+                }
+            } else {
+                let cmp = cmp_case_insensitive(av, bv);
+                if desc { cmp.reverse() } else { cmp }
+            };
+            ordering.then_with(|| a.id.cmp(&b.id))
+        });
+    }
+    let mut pos_by_id = HashMap::with_capacity(order.len());
+    for (pos, &src_idx) in order.iter().enumerate() {
+        if let Some(row) = rows.get(src_idx) {
+            pos_by_id.entry(row.id.clone()).or_insert(pos);
+        }
+    }
+    (order, pos_by_id)
+}
+
+fn resolve_selection_rect_indexed(
+    range: &GridSelectionRange,
+    pos_by_id: &HashMap<String, usize>,
+    layout: &GridColumnLayout,
+) -> Option<GridSelectionRect> {
+    let anchor_row = pos_by_id.get(&range.anchor.row_id).copied()?;
+    let anchor_col = layout.col_index_by_id(&range.anchor.col_id)?;
+    let focus_row = pos_by_id.get(&range.focus.row_id).copied()?;
+    let focus_col = layout.col_index_by_id(&range.focus.col_id)?;
+    Some(GridSelectionRect {
+        row_start: anchor_row.min(focus_row),
+        row_end: anchor_row.max(focus_row),
+        col_start: anchor_col.min(focus_col),
+        col_end: anchor_col.max(focus_col),
+    })
+}
+
+fn selected_cells_in_rect_indexed(
+    rect: GridSelectionRect,
+    rows: &[GridRow],
+    order: &[usize],
+    layout: &GridColumnLayout,
+) -> Vec<GridCellId> {
+    if order.is_empty() || layout.total_cols() == 0 {
+        return Vec::new();
+    }
+    let row_end = rect.row_end.min(order.len() - 1);
+    let col_end = rect.col_end.min(layout.total_cols() - 1);
+    if rect.row_start > row_end || rect.col_start > col_end {
+        return Vec::new();
+    }
+    let visual_cols = layout.visual_columns();
+    let count = (row_end - rect.row_start + 1).saturating_mul(col_end - rect.col_start + 1);
+    let mut out = Vec::with_capacity(count);
+    for &src_idx in &order[rect.row_start..=row_end] {
+        let Some(row) = rows.get(src_idx) else {
+            continue;
+        };
+        for placement in &visual_cols[rect.col_start..=col_end] {
+            out.push(GridCellId::new(row.id.clone(), placement.column.id.clone()));
+        }
+    }
+    out
 }
 
 const fn bool_attr(value: bool) -> &'static str {
@@ -201,23 +330,28 @@ fn focus_grid_cell(host: &HtmlElement, cell: &GridCellId) {
 #[cfg(not(target_arch = "wasm32"))]
 fn focus_grid_cell(_host: &HtmlElement, _cell: &GridCellId) {}
 
-fn initial_focus_cell(rows: &[GridRow], layout: &GridColumnLayout) -> Option<GridCellId> {
-    let row = rows.first()?;
+fn initial_focus_cell(
+    rows: &[GridRow],
+    order: &[usize],
+    layout: &GridColumnLayout,
+) -> Option<GridCellId> {
+    let row = rows.get(*order.first()?)?;
     let col_id = layout.col_id_at(0)?;
     Some(GridCellId::new(row.id.clone(), col_id.to_owned()))
 }
 
 fn resolve_active_coord(
     focused: Option<&GridCellId>,
-    rows: &[GridRow],
+    order_len: usize,
+    pos_by_id: &HashMap<String, usize>,
     layout: &GridColumnLayout,
 ) -> Option<(usize, usize)> {
-    if rows.is_empty() || layout.total_cols() == 0 {
+    if order_len == 0 || layout.total_cols() == 0 {
         return None;
     }
     if let Some(cell) = focused
-        && let (Some(r), Some(c)) = (
-            row_index_by_id(rows, &cell.row_id),
+        && let (Some(&r), Some(c)) = (
+            pos_by_id.get(&cell.row_id),
             layout.col_index_by_id(&cell.col_id),
         )
     {
@@ -317,10 +451,10 @@ pub fn EditableDataGrid(
         col_overscan,
         readonly,
     };
-    let mut cfg = use_signal(|| next_cfg);
-    if *cfg.peek() != next_cfg {
-        cfg.set(next_cfg);
-    }
+    let cfg = use_signal(|| next_cfg);
+    use_effect(use_reactive(&next_cfg, move |next| {
+        set_if_changed(cfg, next);
+    }));
 
     let mut cfg_on_commit = use_hook(|| CopyValue::new(on_commit));
     cfg_on_commit.set(on_commit);
@@ -341,8 +475,8 @@ pub fn EditableDataGrid(
     let (active_sort, set_sort) = use_controlled_state(sort, None, sort_handler);
 
     let layout = use_memo(move || compute_column_layout(&columns.read()));
-    let sorted_rows =
-        use_memo(move || sort_grid_rows(&rows.read(), &columns.read(), active_sort().as_ref()));
+    let sorted_indices =
+        use_memo(move || sort_row_indices(&rows.read(), &columns.read(), active_sort().as_ref()));
 
     let mut scroll_top = use_signal(|| 0.0_f64);
     let mut scroll_left = use_signal(|| 0.0_f64);
@@ -351,7 +485,7 @@ pub fn EditableDataGrid(
 
     let row_window = use_memo(move || {
         let c = cfg();
-        let total = sorted_rows.read().len();
+        let total = sorted_indices.read().0.len();
         let mh = measured_height();
         let vp_h = if mh > 0.0 {
             mh
@@ -366,8 +500,55 @@ pub fn EditableDataGrid(
         let lay = layout.read();
         compute_column_window(&lay, scroll_left(), measured_width(), c.col_overscan)
     });
+    let column_slots = use_memo(move || {
+        let lay_ref = layout.read();
+        let cw = col_window();
+        let current_sort = active_sort();
+        let mut slots = Vec::with_capacity(
+            lay_ref
+                .left_pinned
+                .len()
+                .saturating_add(cw.rendered_count())
+                .saturating_add(lay_ref.right_pinned.len())
+                .saturating_add(2),
+        );
+        for placement in &lay_ref.left_pinned {
+            slots.push(build_column_slot(
+                placement,
+                &lay_ref,
+                current_sort.as_ref(),
+            ));
+        }
+        if cw.leading_spacer_px > 0 {
+            slots.push(ColumnSlot::Spacer {
+                key: "__eg-spacer-left",
+                width_px: cw.leading_spacer_px,
+            });
+        }
+        for placement in &lay_ref.scrollable[cw.start..cw.end] {
+            slots.push(build_column_slot(
+                placement,
+                &lay_ref,
+                current_sort.as_ref(),
+            ));
+        }
+        if cw.trailing_spacer_px > 0 {
+            slots.push(ColumnSlot::Spacer {
+                key: "__eg-spacer-right",
+                width_px: cw.trailing_spacer_px,
+            });
+        }
+        for placement in &lay_ref.right_pinned {
+            slots.push(build_column_slot(
+                placement,
+                &lay_ref,
+                current_sort.as_ref(),
+            ));
+        }
+        SharedColumns(Rc::new(slots))
+    });
     let metrics = use_memo(move || {
-        let total_rows = sorted_rows.read().len();
+        let total_rows = sorted_indices.read().0.len();
         let rw = row_window();
         let lay = layout.read();
         let cw = col_window();
@@ -403,8 +584,11 @@ pub fn EditableDataGrid(
     let mut selection_range = use_signal(|| None::<GridSelectionRange>);
     let mut extend_mode = use_signal(|| false);
     let mut is_dragging = use_signal(|| false);
+    let mut drag_origin = use_hook(|| CopyValue::new(None::<(f64, f64)>));
     let mut drag_up_listener = use_hook(|| CopyValue::new(None::<dom::Listener>));
     let mut drag_cancel_listener = use_hook(|| CopyValue::new(None::<dom::Listener>));
+    #[cfg(target_arch = "wasm32")]
+    let mut drag_cleanup_frame = use_hook(|| CopyValue::new(None::<frame::OnceHandle>));
 
     let mut active_edit = use_signal(|| None::<ActiveEdit>);
     let mut next_request_id = use_hook(|| CopyValue::new(1_u64));
@@ -473,36 +657,49 @@ pub fn EditableDataGrid(
     });
 
     let finish_drag = use_callback(move |()| {
-        if *is_dragging.peek() {
-            is_dragging.set(false);
+        drag_origin.set(None);
+        set_if_changed(is_dragging, false);
+        #[cfg(target_arch = "wasm32")]
+        {
+            // Drop window listeners on the next frame so a `pointerup` handler never drops its own
+            // `Closure` while executing on the JS call stack.
+            let handle = frame::once(move |_| {
+                let _ = drag_cleanup_frame.try_write().map(|mut slot| *slot = None);
+                if drag_origin.try_read().is_ok_and(|o| o.is_none()) {
+                    let _ = drag_up_listener.try_write().map(|mut slot| *slot = None);
+                    let _ = drag_cancel_listener
+                        .try_write()
+                        .map(|mut slot| *slot = None);
+                }
+            });
+            drag_cleanup_frame.set(Some(handle));
         }
     });
     let attach_drag_listeners = use_callback(move |()| {
         #[cfg(target_arch = "wasm32")]
-        if drag_up_listener.peek().is_none()
-            && let Some(win) = dom::window()
         {
-            drag_up_listener.set(Some(dom::listen(
-                &win,
-                "pointerup",
-                move |_: web_sys::Event| finish_drag.call(()),
-            )));
-            drag_cancel_listener.set(Some(dom::listen(
-                &win,
-                "pointercancel",
-                move |_: web_sys::Event| finish_drag.call(()),
-            )));
+            drag_cleanup_frame.set(None);
+            if drag_up_listener.peek().is_none()
+                && let Some(win) = dom::window()
+            {
+                drag_up_listener.set(Some(dom::listen(
+                    &win,
+                    "pointerup",
+                    move |_: web_sys::Event| finish_drag.call(()),
+                )));
+                drag_cancel_listener.set(Some(dom::listen(
+                    &win,
+                    "pointercancel",
+                    move |_: web_sys::Event| finish_drag.call(()),
+                )));
+            }
         }
     });
-    use_effect(move || {
-        if !is_dragging() {
-            drag_up_listener.set(None);
-            drag_cancel_listener.set(None);
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        let _ = (finish_drag, attach_drag_listeners);
-    });
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = attach_drag_listeners;
     use_drop(move || {
+        #[cfg(target_arch = "wasm32")]
+        let _ = drag_cleanup_frame.try_write().map(|mut slot| *slot = None);
         let _ = drag_up_listener.try_write().map(|mut slot| *slot = None);
         let _ = drag_cancel_listener
             .try_write()
@@ -510,9 +707,9 @@ pub fn EditableDataGrid(
     });
 
     let ensure_cell_visible = use_callback(move |cell: GridCellId| {
-        let rows_ref = sorted_rows.peek();
+        let idx_ref = sorted_indices.peek();
         let lay_ref = layout.peek();
-        let Some(row_idx) = row_index_by_id(&rows_ref, &cell.row_id) else {
+        let Some(&row_idx) = idx_ref.1.get(&cell.row_id) else {
             return;
         };
         let Some(col_idx) = lay_ref.col_index_by_id(&cell.col_id) else {
@@ -562,11 +759,11 @@ pub fn EditableDataGrid(
             return;
         }
         last_scroll_nonce.set(Some(nonce));
-        let rows_ref = sorted_rows.peek();
-        let Some(row_idx) = row_index_by_id(&rows_ref, &target_row_id) else {
+        let idx_ref = sorted_indices.peek();
+        let Some(&row_idx) = idx_ref.1.get(&target_row_id) else {
             return;
         };
-        drop(rows_ref);
+        drop(idx_ref);
         let c = *cfg.peek();
         if let Some(el) = host.peek().as_ref() {
             let actual_header_h = measure_header_height(el, c.header_height_px);
@@ -620,9 +817,12 @@ pub fn EditableDataGrid(
             if cfg.peek().readonly {
                 return;
             }
-            let rows_ref = sorted_rows.peek();
+            let idx_ref = sorted_indices.peek();
             let lay_ref = layout.peek();
-            let Some(row_idx) = row_index_by_id(&rows_ref, &cell.row_id) else {
+            let Some(&row_idx) = idx_ref.1.get(&cell.row_id) else {
+                return;
+            };
+            let Some(&src_idx) = idx_ref.0.get(row_idx) else {
                 return;
             };
             let Some(col_idx) = lay_ref.col_index_by_id(&cell.col_id) else {
@@ -634,8 +834,12 @@ pub fn EditableDataGrid(
             if !placement.column.editable {
                 return;
             }
-            let previous_value = rows_ref[row_idx].cell(&cell.col_id).to_owned();
-            drop(rows_ref);
+            let previous_value = rows
+                .peek()
+                .get(src_idx)
+                .map(|r| r.cell(&cell.col_id).to_owned())
+                .unwrap_or_default();
+            drop(idx_ref);
             drop(lay_ref);
             let draft = initial_draft.unwrap_or_else(|| previous_value.clone());
             select_all_on_mount.set(select_all);
@@ -746,14 +950,15 @@ pub fn EditableDataGrid(
         let Some(handler) = cfg_on_action() else {
             return;
         };
-        let rows_ref = sorted_rows.peek();
+        let rows_ref = rows.peek();
+        let idx_ref = sorted_indices.peek();
         let lay_ref = layout.peek();
         let rect = selection_range
             .peek()
             .as_ref()
-            .and_then(|range| resolve_selection_rect(range, &rows_ref, &lay_ref));
+            .and_then(|range| resolve_selection_rect_indexed(range, &idx_ref.1, &lay_ref));
         let selection = rect
-            .map(|r| selected_cells_in_rect(r, &rows_ref, &lay_ref))
+            .map(|r| selected_cells_in_rect_indexed(r, &rows_ref, &idx_ref.0, &lay_ref))
             .unwrap_or_default();
         let mut selected_row_ids: Vec<String> = Vec::new();
         for cell in &selection {
@@ -763,6 +968,7 @@ pub fn EditableDataGrid(
         }
         let focused = focused_cell.peek().clone();
         drop(rows_ref);
+        drop(idx_ref);
         drop(lay_ref);
         handler.call(GridContextualActionEvent {
             action_id,
@@ -774,16 +980,17 @@ pub fn EditableDataGrid(
 
     let trigger_edit_button = use_callback(move |()| {
         let target = {
-            let rows_ref = sorted_rows.peek();
+            let rows_ref = rows.peek();
+            let idx_ref = sorted_indices.peek();
             let lay_ref = layout.peek();
             focused_cell
                 .peek()
                 .clone()
                 .filter(|c| {
-                    row_index_by_id(&rows_ref, &c.row_id).is_some()
+                    idx_ref.1.contains_key(&c.row_id)
                         && lay_ref.col_index_by_id(&c.col_id).is_some()
                 })
-                .or_else(|| initial_focus_cell(&rows_ref, &lay_ref))
+                .or_else(|| initial_focus_cell(&rows_ref, &idx_ref.0, &lay_ref))
         };
         if let Some(cell) = target {
             start_edit.call((cell, None, true));
@@ -810,21 +1017,26 @@ pub fn EditableDataGrid(
             return;
         }
 
-        let rows_ref = sorted_rows.peek();
+        let rows_ref = rows.peek();
+        let idx_ref = sorted_indices.peek();
         let lay_ref = layout.peek();
-        let total_rows = rows_ref.len();
+        let total_rows = idx_ref.0.len();
         let total_cols = lay_ref.total_cols();
         let cur_focused = focused_cell.peek().clone();
         let Some((cur_row, cur_col)) =
-            resolve_active_coord(cur_focused.as_ref(), &rows_ref, &lay_ref)
+            resolve_active_coord(cur_focused.as_ref(), total_rows, &idx_ref.1, &lay_ref)
         else {
             return;
         };
 
         if key_name == "F2" || key_name == "Enter" {
-            if let Some(col_id) = lay_ref.col_id_at(cur_col) {
-                let target = GridCellId::new(rows_ref[cur_row].id.clone(), col_id.to_owned());
+            if let Some(&src_idx) = idx_ref.0.get(cur_row)
+                && let Some(row) = rows_ref.get(src_idx)
+                && let Some(col_id) = lay_ref.col_id_at(cur_col)
+            {
+                let target = GridCellId::new(row.id.clone(), col_id.to_owned());
                 drop(rows_ref);
+                drop(idx_ref);
                 drop(lay_ref);
                 event.prevent_default();
                 start_edit.call((target, None, true));
@@ -833,13 +1045,15 @@ pub fn EditableDataGrid(
         }
 
         if let Some(ch) = is_printable_edit_key(key) {
-            if let Some(placement) = lay_ref.placement_at(cur_col)
+            if let Some(&src_idx) = idx_ref.0.get(cur_row)
+                && let Some(row) = rows_ref.get(src_idx)
+                && let Some(placement) = lay_ref.placement_at(cur_col)
                 && placement.column.editable
                 && !cfg.peek().readonly
             {
-                let target =
-                    GridCellId::new(rows_ref[cur_row].id.clone(), placement.column.id.clone());
+                let target = GridCellId::new(row.id.clone(), placement.column.id.clone());
                 drop(rows_ref);
+                drop(idx_ref);
                 drop(lay_ref);
                 event.prevent_default();
                 start_edit.call((target, Some(ch), false));
@@ -872,11 +1086,18 @@ pub fn EditableDataGrid(
         let Some((next_row, next_col)) = next_coord else {
             return;
         };
+        let Some(&next_src_idx) = idx_ref.0.get(next_row) else {
+            return;
+        };
+        let Some(next_row_data) = rows_ref.get(next_src_idx) else {
+            return;
+        };
         let Some(next_col_id) = lay_ref.col_id_at(next_col) else {
             return;
         };
-        let next_cell = GridCellId::new(rows_ref[next_row].id.clone(), next_col_id.to_owned());
+        let next_cell = GridCellId::new(next_row_data.id.clone(), next_col_id.to_owned());
         drop(rows_ref);
+        drop(idx_ref);
         drop(lay_ref);
         event.prevent_default();
         let extend = key.shift_key() || *extend_mode.peek();
@@ -885,9 +1106,54 @@ pub fn EditableDataGrid(
         queue_focus.call(next_cell);
     });
 
-    // Snapshot materialized view data and release signal read guards before rendering RSX.
+    let on_extend_toggle = use_callback(move |()| {
+        let next = !*extend_mode.peek();
+        extend_mode.set(next);
+        if next && let Some(cell) = focused_cell.peek().clone() {
+            queue_focus.call(cell);
+        }
+    });
+    let on_cell_pointer_down = use_callback(
+        move |(cell, extend, origin): (GridCellId, bool, (f64, f64))| {
+            select_cell.call((cell, extend));
+            attach_drag_listeners.call(());
+            drag_origin.set(Some(origin));
+        },
+    );
+    let on_cell_pointer_enter =
+        use_callback(move |(cell, buttons, pos): (GridCellId, u16, (f64, f64))| {
+            let Some((ox, oy)) = *drag_origin.peek() else {
+                return;
+            };
+            if active_edit.peek().is_some() {
+                return;
+            }
+            if (buttons & 1) == 0 {
+                finish_drag.call(());
+                return;
+            }
+            if !*is_dragging.peek() {
+                let dx = pos.0 - ox;
+                let dy = pos.1 - oy;
+                if dx * dx + dy * dy <= DRAG_THRESHOLD_PX_SQ {
+                    return;
+                }
+                is_dragging.set(true);
+            }
+            extend_to_cell.call(cell);
+        });
+    let on_cell_double_click = use_callback(move |cell: GridCellId| {
+        start_edit.call((cell, None, true));
+    });
+    let on_edit_input = use_callback(move |draft: String| {
+        if let Some(edit) = active_edit.write().as_mut() {
+            edit.draft = draft;
+            edit.error = None;
+        }
+    });
+
+    // Snapshot lightweight metadata and release signal read guards before rendering child views.
     let current_metrics = metrics();
-    let current_sort = active_sort();
     let current_focus = focused_cell();
     let current_edit = active_edit();
     let current_edit_error = current_edit.as_ref().and_then(|e| e.error.clone());
@@ -897,95 +1163,27 @@ pub fn EditableDataGrid(
     let extend_active = extend_mode();
     let dragging_active = is_dragging();
     let rw = row_window();
-    let cw = col_window();
+    let slots = column_slots();
 
-    let (
-        total_rows,
-        total_cols,
-        total_width_px,
-        selection_rect,
-        column_slots,
-        visible_rows,
-        can_edit_target,
-    ) = {
-        let rows_ref = sorted_rows.read();
+    let (total_rows, total_cols, total_width_px, selection_rect, can_edit_target) = {
+        let idx_ref = sorted_indices.read();
         let lay_ref = layout.read();
-        let total_rows = rows_ref.len();
+        let total_rows = idx_ref.0.len();
         let total_cols = lay_ref.total_cols();
         let total_width_px = lay_ref.total_width_px();
         let selection_rect = selection_range
             .read()
             .as_ref()
-            .and_then(|range| resolve_selection_rect(range, &rows_ref, &lay_ref));
-        let mut column_slots = Vec::with_capacity(
-            lay_ref
-                .left_pinned
-                .len()
-                .saturating_add(cw.rendered_count())
-                .saturating_add(lay_ref.right_pinned.len())
-                .saturating_add(2),
-        );
-        for placement in &lay_ref.left_pinned {
-            column_slots.push(build_column_slot(
-                placement,
-                &lay_ref,
-                current_sort.as_ref(),
-            ));
-        }
-        if cw.leading_spacer_px > 0 {
-            column_slots.push(ColumnSlot::Spacer {
-                key: "__eg-spacer-left",
-                width_px: cw.leading_spacer_px,
-            });
-        }
-        for placement in &lay_ref.scrollable[cw.start..cw.end] {
-            column_slots.push(build_column_slot(
-                placement,
-                &lay_ref,
-                current_sort.as_ref(),
-            ));
-        }
-        if cw.trailing_spacer_px > 0 {
-            column_slots.push(ColumnSlot::Spacer {
-                key: "__eg-spacer-right",
-                width_px: cw.trailing_spacer_px,
-            });
-        }
-        for placement in &lay_ref.right_pinned {
-            column_slots.push(build_column_slot(
-                placement,
-                &lay_ref,
-                current_sort.as_ref(),
-            ));
-        }
-
-        let mut visible_rows = Vec::with_capacity(rw.rendered_count());
-        for (offset, row) in rows_ref[rw.start..rw.end].iter().enumerate() {
-            let row_idx = rw.start + offset;
-            let mut values = Vec::with_capacity(column_slots.len());
-            for slot in &column_slots {
-                match slot {
-                    ColumnSlot::Spacer { .. } => values.push(String::new()),
-                    ColumnSlot::Cell { col_id, .. } => {
-                        values.push(row.cell(col_id).to_owned());
-                    }
-                }
-            }
-            visible_rows.push((row_idx, row.id.clone(), values));
-        }
-
+            .and_then(|range| resolve_selection_rect_indexed(range, &idx_ref.1, &lay_ref));
         let can_edit_target = !readonly
-            && resolve_active_coord(current_focus.as_ref(), &rows_ref, &lay_ref)
+            && resolve_active_coord(current_focus.as_ref(), total_rows, &idx_ref.1, &lay_ref)
                 .and_then(|(_, col_idx)| lay_ref.placement_at(col_idx))
                 .is_some_and(|p| p.column.editable);
-
         (
             total_rows,
             total_cols,
             total_width_px,
             selection_rect,
-            column_slots,
-            visible_rows,
             can_edit_target,
         )
     };
@@ -994,8 +1192,8 @@ pub fn EditableDataGrid(
     let selection_rows = selection_rect.map_or(0, |r| r.row_count());
     let selection_summary = format_selection_summary(selection_count, selection_rows);
     let aria_rowcount = total_rows.saturating_add(1);
-    let focus_row_id = current_focus.as_ref().map(|c| c.row_id.as_str());
-    let focus_col_id = current_focus.as_ref().map(|c| c.col_id.as_str());
+    let focus_row_id = current_focus.as_ref().map(|c| c.row_id.clone());
+    let focus_col_id = current_focus.as_ref().map(|c| c.col_id.clone());
     let viewport_style = format!(
         "height:{viewport_height_px}px;--eg-row-h:{effective_row_h}px;--eg-head-h:{header_height_px}px;--eg-total-w:{total_width_px}px;"
     );
@@ -1007,58 +1205,14 @@ pub fn EditableDataGrid(
 
     rsx! {
         div { ..merge(vec![base, attributes]),
-            div {
-                class: "v-eg-context-bar",
-                "data-slot": "editable-grid-context-bar",
-                span {
-                    class: "v-eg-summary",
-                    "data-slot": "editable-grid-selection-summary",
-                    "{selection_summary}"
-                }
-                div { class: "v-eg-controls",
-                    button {
-                        r#type: "button",
-                        class: "v-eg-btn",
-                        "data-slot": "editable-grid-extend-toggle",
-                        aria_pressed: bool_attr(extend_active),
-                        onclick: move |_| {
-                            let next = !*extend_mode.peek();
-                            extend_mode.set(next);
-                            if next
-                                && let Some(cell) = focused_cell.peek().clone()
-                            {
-                                queue_focus.call(cell);
-                            }
-                        },
-                        "Extend selection"
-                    }
-                    button {
-                        r#type: "button",
-                        class: "v-eg-btn",
-                        "data-slot": "editable-grid-edit-trigger",
-                        disabled: !can_edit_target,
-                        onclick: move |_| trigger_edit_button.call(()),
-                        "Edit cell"
-                    }
-                    for action in &contextual_actions {
-                        {
-                            let action_id = action.id.clone();
-                            let action_id_attr = action.id.clone();
-                            let label = action.label.clone();
-                            rsx! {
-                                button {
-                                    key: "{action_id_attr}",
-                                    r#type: "button",
-                                    class: "v-eg-btn",
-                                    "data-slot": "editable-grid-action",
-                                    "data-action-id": "{action_id_attr}",
-                                    onclick: move |_| trigger_contextual_action.call(action_id.clone()),
-                                    "{label}"
-                                }
-                            }
-                        }
-                    }
-                }
+            GridContextBar {
+                selection_summary,
+                extend_active,
+                can_edit_target,
+                contextual_actions,
+                on_extend_toggle,
+                on_edit_click: trigger_edit_button,
+                on_action_click: trigger_contextual_action,
             }
             if let Some(error_msg) = current_edit_error {
                 div {
@@ -1094,295 +1248,489 @@ pub fn EditableDataGrid(
                 div {
                     class: "v-eg-canvas",
                     style: "width:{total_width_px}px;",
-                    div {
-                        class: "v-eg-header",
-                        "data-slot": "editable-grid-header",
-                        role: "row",
-                        aria_rowindex: "1",
-                        style: "width:{total_width_px}px;",
-                        for slot in &column_slots {
-                            match slot {
-                                ColumnSlot::Spacer { key, width_px } => rsx! {
-                                    div {
-                                        key: "{key}",
-                                        class: "v-eg-col-spacer",
-                                        aria_hidden: "true",
-                                        style: "flex:0 0 {width_px}px;width:{width_px}px;",
+                    GridHeader {
+                        column_slots: slots.clone(),
+                        total_width_px,
+                        toggle_sort,
+                    }
+                    GridBody {
+                        rows,
+                        sorted_indices,
+                        column_slots: slots,
+                        row_start: rw.start,
+                        row_end: rw.end,
+                        leading_spacer_px: rw.leading_spacer_px,
+                        trailing_spacer_px: rw.trailing_spacer_px,
+                        total_width_px,
+                        readonly,
+                        error_id,
+                        selection_rect,
+                        focused_cell: current_focus,
+                        active_edit: current_edit,
+                        edit_pending: current_edit_pending,
+                        extend_mode,
+                        select_all_on_mount,
+                        on_cell_pointer_down,
+                        on_cell_pointer_enter,
+                        on_cell_double_click,
+                        on_edit_input,
+                        submit_edit,
+                        cancel_edit,
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn GridContextBar(
+    selection_summary: String,
+    extend_active: bool,
+    can_edit_target: bool,
+    contextual_actions: Vec<GridContextualAction>,
+    on_extend_toggle: Callback<()>,
+    on_edit_click: Callback<()>,
+    on_action_click: Callback<String>,
+) -> Element {
+    rsx! {
+        div {
+            class: "v-eg-context-bar",
+            "data-slot": "editable-grid-context-bar",
+            span {
+                class: "v-eg-summary",
+                "data-slot": "editable-grid-selection-summary",
+                "{selection_summary}"
+            }
+            div { class: "v-eg-controls",
+                button {
+                    r#type: "button",
+                    class: "v-eg-btn",
+                    "data-slot": "editable-grid-extend-toggle",
+                    aria_pressed: bool_attr(extend_active),
+                    onclick: move |_| on_extend_toggle.call(()),
+                    "Extend selection"
+                }
+                button {
+                    r#type: "button",
+                    class: "v-eg-btn",
+                    "data-slot": "editable-grid-edit-trigger",
+                    disabled: !can_edit_target,
+                    onclick: move |_| on_edit_click.call(()),
+                    "Edit cell"
+                }
+                {contextual_actions.iter().map(|action| {
+                    let action_id = action.id.clone();
+                    let action_id_attr = action.id.clone();
+                    let label = action.label.clone();
+                    rsx! {
+                        button {
+                            key: "{action_id_attr}",
+                            r#type: "button",
+                            class: "v-eg-btn",
+                            "data-slot": "editable-grid-action",
+                            "data-action-id": "{action_id_attr}",
+                            onclick: move |_| on_action_click.call(action_id.clone()),
+                            "{label}"
+                        }
+                    }
+                })}
+            }
+        }
+    }
+}
+
+#[component]
+fn GridHeader(
+    column_slots: SharedColumns,
+    total_width_px: u64,
+    toggle_sort: Callback<String>,
+) -> Element {
+    rsx! {
+        div {
+            class: "v-eg-header",
+            "data-slot": "editable-grid-header",
+            role: "row",
+            aria_rowindex: "1",
+            style: "width:{total_width_px}px;",
+            for slot in column_slots.0.iter() {
+                match slot {
+                    ColumnSlot::Spacer { key, width_px } => rsx! {
+                        div {
+                            key: "{key}",
+                            class: "v-eg-col-spacer",
+                            aria_hidden: "true",
+                            style: "flex:0 0 {width_px}px;width:{width_px}px;",
+                        }
+                    },
+                    ColumnSlot::Cell {
+                        key,
+                        col_id,
+                        label,
+                        visual_index,
+                        width_px,
+                        numeric,
+                        pin,
+                        pin_edge,
+                        left_offset_px,
+                        right_offset_px,
+                        aria_sort,
+                        sort_label,
+                        sortable,
+                        ..
+                    } => {
+                        let head_class = if *numeric {
+                            "v-eg-head -num"
+                        } else {
+                            "v-eg-head"
+                        };
+                        let cell_style = sticky_style(
+                            *width_px,
+                            *pin,
+                            *left_offset_px,
+                            *right_offset_px,
+                        );
+                        let col_index = visual_index.saturating_add(1);
+                        let col_id_sort = col_id.clone();
+                        let sort_glyph = match *aria_sort {
+                            Some("ascending") => "\u{25b2}",
+                            Some("descending") => "\u{25bc}",
+                            _ => "\u{2195}",
+                        };
+                        rsx! {
+                            div {
+                                key: "{key}",
+                                class: "{head_class}",
+                                "data-slot": "editable-grid-head",
+                                role: "columnheader",
+                                aria_colindex: "{col_index}",
+                                aria_sort: *aria_sort,
+                                "data-col-id": "{col_id}",
+                                "data-pinned": pin.as_str(),
+                                "data-pin-edge": *pin_edge,
+                                style: "{cell_style}",
+                                if *sortable {
+                                    button {
+                                        r#type: "button",
+                                        class: "v-eg-sort-btn",
+                                        "data-slot": "editable-grid-sort-btn",
+                                        "data-col-id": "{col_id}",
+                                        aria_label: "{sort_label}",
+                                        onclick: move |_| toggle_sort.call(col_id_sort.clone()),
+                                        span { class: "v-eg-head-label", "{label}" }
+                                        span {
+                                            class: "v-eg-sort-glyph",
+                                            aria_hidden: "true",
+                                            "{sort_glyph}"
+                                        }
                                     }
+                                } else {
+                                    span { class: "v-eg-head-label", "{label}" }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn GridBody(
+    rows: ReadSignal<Vec<GridRow>>,
+    sorted_indices: Memo<(Vec<usize>, HashMap<String, usize>)>,
+    column_slots: SharedColumns,
+    row_start: usize,
+    row_end: usize,
+    leading_spacer_px: u64,
+    trailing_spacer_px: u64,
+    total_width_px: u64,
+    readonly: bool,
+    error_id: String,
+    selection_rect: Option<GridSelectionRect>,
+    focused_cell: Option<GridCellId>,
+    active_edit: Option<ActiveEdit>,
+    edit_pending: bool,
+    extend_mode: Signal<bool>,
+    select_all_on_mount: CopyValue<bool>,
+    on_cell_pointer_down: Callback<(GridCellId, bool, (f64, f64))>,
+    on_cell_pointer_enter: Callback<(GridCellId, u16, (f64, f64))>,
+    on_cell_double_click: Callback<GridCellId>,
+    on_edit_input: Callback<String>,
+    submit_edit: Callback<()>,
+    cancel_edit: Callback<()>,
+) -> Element {
+    let visible_meta: Vec<(usize, usize, String)> = {
+        let rows_ref = rows.read();
+        let idx_ref = sorted_indices.read();
+        let end = row_end.min(idx_ref.0.len());
+        let start = row_start.min(end);
+        idx_ref.0[start..end]
+            .iter()
+            .enumerate()
+            .filter_map(|(offset, &src_idx)| {
+                let row = rows_ref.get(src_idx)?;
+                Some((start + offset, src_idx, row.id.clone()))
+            })
+            .collect()
+    };
+
+    rsx! {
+        if leading_spacer_px > 0 {
+            div {
+                class: "v-eg-row-spacer",
+                aria_hidden: "true",
+                style: "height:{leading_spacer_px}px;width:{total_width_px}px;",
+            }
+        }
+        {visible_meta.into_iter().map(|(row_idx, src_idx, row_id)| {
+            let selected_cols = selection_rect
+                .filter(|r| row_idx >= r.row_start && row_idx <= r.row_end)
+                .map(|r| (r.col_start, r.col_end));
+            let focused_col = focused_cell
+                .as_ref()
+                .filter(|f| f.row_id == row_id)
+                .map(|f| f.col_id.clone());
+            let row_edit = active_edit
+                .as_ref()
+                .filter(|e| e.cell.row_id == row_id)
+                .map(|e| RowEditState {
+                    col_id: e.cell.col_id.clone(),
+                    draft: e.draft.clone(),
+                    invalid: e.error.is_some(),
+                    pending: edit_pending,
+                });
+            rsx! {
+                GridRowView {
+                    key: "{row_id}",
+                    row_idx,
+                    src_idx,
+                    row_id,
+                    rows,
+                    column_slots: column_slots.clone(),
+                    total_width_px,
+                    readonly,
+                    error_id: error_id.clone(),
+                    selected_cols,
+                    focused_col,
+                    row_edit,
+                    extend_mode,
+                    select_all_on_mount,
+                    on_cell_pointer_down,
+                    on_cell_pointer_enter,
+                    on_cell_double_click,
+                    on_edit_input,
+                    submit_edit,
+                    cancel_edit,
+                }
+            }
+        })}
+        if trailing_spacer_px > 0 {
+            div {
+                class: "v-eg-row-spacer",
+                aria_hidden: "true",
+                style: "height:{trailing_spacer_px}px;width:{total_width_px}px;",
+            }
+        }
+    }
+}
+
+#[component]
+fn GridRowView(
+    row_idx: usize,
+    src_idx: usize,
+    row_id: String,
+    rows: ReadSignal<Vec<GridRow>>,
+    column_slots: SharedColumns,
+    total_width_px: u64,
+    readonly: bool,
+    error_id: String,
+    selected_cols: Option<(usize, usize)>,
+    focused_col: Option<String>,
+    row_edit: Option<RowEditState>,
+    extend_mode: Signal<bool>,
+    select_all_on_mount: CopyValue<bool>,
+    on_cell_pointer_down: Callback<(GridCellId, bool, (f64, f64))>,
+    on_cell_pointer_enter: Callback<(GridCellId, u16, (f64, f64))>,
+    on_cell_double_click: Callback<GridCellId>,
+    on_edit_input: Callback<String>,
+    submit_edit: Callback<()>,
+    cancel_edit: Callback<()>,
+) -> Element {
+    let aria_rowindex = row_idx.saturating_add(2);
+    let rows_ref = rows.read();
+    let row = rows_ref.get(src_idx);
+    rsx! {
+        div {
+            class: "v-eg-row",
+            "data-slot": "editable-grid-row",
+            role: "row",
+            aria_rowindex: "{aria_rowindex}",
+            "data-row-id": "{row_id}",
+            style: "width:{total_width_px}px;",
+            for slot in column_slots.0.iter() {
+                match slot {
+                    ColumnSlot::Spacer { key, width_px } => rsx! {
+                        div {
+                            key: "{key}",
+                            class: "v-eg-col-spacer",
+                            aria_hidden: "true",
+                            style: "flex:0 0 {width_px}px;width:{width_px}px;",
+                        }
+                    },
+                    ColumnSlot::Cell {
+                        key,
+                        col_id,
+                        label,
+                        visual_index,
+                        width_px,
+                        editable,
+                        numeric,
+                        pin,
+                        pin_edge,
+                        left_offset_px,
+                        right_offset_px,
+                        placeholder,
+                        ..
+                    } => {
+                        let cell_text = row.map_or("", |r| r.cell(col_id));
+                        let is_selected = selected_cols
+                            .is_some_and(|(start, end)| *visual_index >= start && *visual_index <= end);
+                        let is_focused = focused_col.as_deref() == Some(col_id.as_str());
+                        let active_for_cell = row_edit.as_ref().filter(|e| e.col_id == *col_id);
+                        let is_editing = active_for_cell.is_some();
+                        let is_invalid = active_for_cell.is_some_and(|e| e.invalid);
+                        let edit_pending = active_for_cell.is_some_and(|e| e.pending);
+                        let is_readonly = readonly || !*editable;
+                        let cell_class = if *numeric {
+                            "v-eg-cell -num"
+                        } else {
+                            "v-eg-cell"
+                        };
+                        let cell_style = sticky_style(
+                            *width_px,
+                            *pin,
+                            *left_offset_px,
+                            *right_offset_px,
+                        );
+                        let col_index = visual_index.saturating_add(1);
+                        let row_down = row_id.clone();
+                        let col_down = col_id.clone();
+                        let row_enter = row_id.clone();
+                        let col_enter = col_id.clone();
+                        let row_dbl = row_id.clone();
+                        let col_dbl = col_id.clone();
+                        let draft = active_for_cell
+                            .map(|e| e.draft.as_str())
+                            .unwrap_or_default();
+                        let editor_aria_label = format!("Edit {label} in row {row_id}");
+                        let editor_describedby = is_invalid.then_some(error_id.as_str());
+                        rsx! {
+                            div {
+                                key: "{key}",
+                                class: "{cell_class}",
+                                "data-slot": "editable-grid-cell",
+                                role: "gridcell",
+                                aria_colindex: "{col_index}",
+                                aria_selected: bool_attr(is_selected),
+                                aria_readonly: bool_attr(is_readonly),
+                                "data-row-id": "{row_id}",
+                                "data-col-id": "{col_id}",
+                                "data-pinned": pin.as_str(),
+                                "data-pin-edge": *pin_edge,
+                                "data-selected": bool_attr(is_selected),
+                                "data-focused": bool_attr(is_focused),
+                                "data-editing": bool_attr(is_editing),
+                                "data-invalid": bool_attr(is_invalid),
+                                tabindex: if is_focused { "0" } else { "-1" },
+                                style: "{cell_style}",
+                                onpointerdown: move |event: PointerEvent| {
+                                    if is_editing {
+                                        return;
+                                    }
+                                    let data = event.data();
+                                    let Some(pe) = data.downcast::<web_sys::PointerEvent>() else {
+                                        return;
+                                    };
+                                    if pe.button() != 0 {
+                                        return;
+                                    }
+                                    let extend = pe.shift_key() || *extend_mode.peek();
+                                    let cell = GridCellId::new(row_down.clone(), col_down.clone());
+                                    let origin = dom::position(pe);
+                                    on_cell_pointer_down.call((cell, extend, origin));
                                 },
-                                ColumnSlot::Cell {
-                                    key,
-                                    col_id,
-                                    label,
-                                    visual_index,
-                                    width_px,
-                                    numeric,
-                                    pin,
-                                    pin_edge,
-                                    left_offset_px,
-                                    right_offset_px,
-                                    aria_sort,
-                                    sort_label,
-                                    sortable,
-                                    ..
-                                } => {
-                                    let head_class = if *numeric {
-                                        "v-eg-head -num"
-                                    } else {
-                                        "v-eg-head"
+                                onpointerenter: move |event: PointerEvent| {
+                                    let data = event.data();
+                                    let Some(pe) = data.downcast::<web_sys::PointerEvent>() else {
+                                        return;
                                     };
-                                    let cell_style = sticky_style(
-                                        *width_px,
-                                        *pin,
-                                        *left_offset_px,
-                                        *right_offset_px,
-                                    );
-                                    let col_index = visual_index.saturating_add(1);
-                                    let col_id_sort = col_id.clone();
-                                    let sort_glyph = match *aria_sort {
-                                        Some("ascending") => "\u{25b2}",
-                                        Some("descending") => "\u{25bc}",
-                                        _ => "\u{2195}",
-                                    };
-                                    rsx! {
-                                        div {
-                                            key: "{key}",
-                                            class: "{head_class}",
-                                            "data-slot": "editable-grid-head",
-                                            role: "columnheader",
-                                            aria_colindex: "{col_index}",
-                                            aria_sort: *aria_sort,
-                                            "data-col-id": "{col_id}",
-                                            "data-pinned": pin.as_str(),
-                                            "data-pin-edge": *pin_edge,
-                                            style: "{cell_style}",
-                                            if *sortable {
-                                                button {
-                                                    r#type: "button",
-                                                    class: "v-eg-sort-btn",
-                                                    "data-slot": "editable-grid-sort-btn",
-                                                    "data-col-id": "{col_id}",
-                                                    aria_label: "{sort_label}",
-                                                    onclick: move |_| toggle_sort.call(col_id_sort.clone()),
-                                                    span { class: "v-eg-head-label", "{label}" }
-                                                    span {
-                                                        class: "v-eg-sort-glyph",
-                                                        aria_hidden: "true",
-                                                        "{sort_glyph}"
-                                                    }
-                                                }
-                                            } else {
-                                                span { class: "v-eg-head-label", "{label}" }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if rw.leading_spacer_px > 0 {
-                        div {
-                            class: "v-eg-row-spacer",
-                            aria_hidden: "true",
-                            style: "height:{rw.leading_spacer_px}px;width:{total_width_px}px;",
-                        }
-                    }
-                    for (row_idx, row_id, values) in visible_rows {
-                        {
-                            let aria_rowindex = row_idx.saturating_add(2);
-                            rsx! {
-                                div {
-                                    key: "{row_id}",
-                                    class: "v-eg-row",
-                                    "data-slot": "editable-grid-row",
-                                    role: "row",
-                                    aria_rowindex: "{aria_rowindex}",
-                                    "data-row-id": "{row_id}",
-                                    style: "width:{total_width_px}px;",
-                                    for (slot_idx, slot) in column_slots.iter().enumerate() {
-                                        match slot {
-                                            ColumnSlot::Spacer { key, width_px } => rsx! {
-                                                div {
-                                                    key: "{key}",
-                                                    class: "v-eg-col-spacer",
-                                                    aria_hidden: "true",
-                                                    style: "flex:0 0 {width_px}px;width:{width_px}px;",
-                                                }
-                                            },
-                                            ColumnSlot::Cell {
-                                                key,
-                                                col_id,
-                                                label,
-                                                visual_index,
-                                                width_px,
-                                                editable,
-                                                numeric,
-                                                pin,
-                                                pin_edge,
-                                                left_offset_px,
-                                                right_offset_px,
-                                                placeholder,
-                                                ..
-                                            } => {
-                                                let cell_text = values.get(slot_idx).map_or("", String::as_str);
-                                                let is_selected = selection_rect.is_some_and(|r| r.contains(row_idx, *visual_index));
-                                                let is_focused = current_focus.as_ref().is_some_and(|f| f.row_id == row_id && f.col_id == *col_id);
-                                                let is_editing = current_edit.as_ref().is_some_and(|e| e.cell.row_id == row_id && e.cell.col_id == *col_id);
-                                                let is_invalid = is_editing && current_edit.as_ref().is_some_and(|e| e.error.is_some());
-                                                let is_readonly = readonly || !*editable;
-                                                let cell_class = if *numeric {
-                                                    "v-eg-cell -num"
-                                                } else {
-                                                    "v-eg-cell"
-                                                };
-                                                let cell_style = sticky_style(
-                                                    *width_px,
-                                                    *pin,
-                                                    *left_offset_px,
-                                                    *right_offset_px,
-                                                );
-                                                let col_index = visual_index.saturating_add(1);
-                                                let row_down = row_id.clone();
-                                                let col_down = col_id.clone();
-                                                let row_enter = row_id.clone();
-                                                let col_enter = col_id.clone();
-                                                let row_dbl = row_id.clone();
-                                                let col_dbl = col_id.clone();
-                                                let draft = if is_editing {
-                                                    current_edit.as_ref().map(|e| e.draft.clone()).unwrap_or_default()
-                                                } else {
-                                                    String::new()
-                                                };
-                                                let editor_aria_label = format!("Edit {label} in row {row_id}");
-                                                let editor_describedby = is_invalid.then_some(error_id.as_str());
-                                                rsx! {
-                                                    div {
-                                                        key: "{key}",
-                                                        class: "{cell_class}",
-                                                        "data-slot": "editable-grid-cell",
-                                                        role: "gridcell",
-                                                        aria_colindex: "{col_index}",
-                                                        aria_selected: bool_attr(is_selected),
-                                                        aria_readonly: bool_attr(is_readonly),
-                                                        "data-row-id": "{row_id}",
-                                                        "data-col-id": "{col_id}",
-                                                        "data-pinned": pin.as_str(),
-                                                        "data-pin-edge": *pin_edge,
-                                                        "data-selected": bool_attr(is_selected),
-                                                        "data-focused": bool_attr(is_focused),
-                                                        "data-editing": bool_attr(is_editing),
-                                                        "data-invalid": bool_attr(is_invalid),
-                                                        tabindex: if is_focused { "0" } else { "-1" },
-                                                        style: "{cell_style}",
-                                                        onpointerdown: move |event: PointerEvent| {
-                                                            if is_editing {
-                                                                return;
-                                                            }
-                                                            let data = event.data();
-                                                            let Some(pe) = data.downcast::<web_sys::PointerEvent>() else {
-                                                                return;
-                                                            };
-                                                            if pe.button() != 0 {
-                                                                return;
-                                                            }
-                                                            let extend = pe.shift_key() || *extend_mode.peek();
-                                                            let cell = GridCellId::new(row_down.clone(), col_down.clone());
-                                                            select_cell.call((cell, extend));
-                                                            attach_drag_listeners.call(());
-                                                            is_dragging.set(true);
-                                                        },
-                                                        onpointerenter: move |event: PointerEvent| {
-                                                            if *is_dragging.peek() && active_edit.peek().is_none() {
-                                                                let data = event.data();
-                                                                let Some(pe) = data.downcast::<web_sys::PointerEvent>() else {
-                                                                    return;
-                                                                };
-                                                                if (pe.buttons() & 1) == 0 {
-                                                                    finish_drag.call(());
-                                                                    return;
-                                                                }
-                                                                let cell = GridCellId::new(row_enter.clone(), col_enter.clone());
-                                                                extend_to_cell.call(cell);
-                                                            }
-                                                        },
-                                                        ondoubleclick: move |_| {
-                                                            let cell = GridCellId::new(row_dbl.clone(), col_dbl.clone());
-                                                            start_edit.call((cell, None, true));
-                                                        },
-                                                        if is_editing {
-                                                            input {
-                                                                class: "v-eg-editor",
-                                                                "data-slot": "editable-grid-editor",
-                                                                r#type: "text",
-                                                                value: "{draft}",
-                                                                placeholder: placeholder.as_deref(),
-                                                                aria_label: "{editor_aria_label}",
-                                                                aria_invalid: bool_attr(is_invalid),
-                                                                aria_describedby: editor_describedby,
-                                                                readonly: current_edit_pending,
-                                                                onmounted: move |event: MountedEvent| {
-                                                                    #[cfg(target_arch = "wasm32")]
-                                                                    {
-                                                                        if let Some(el) = event.data().downcast::<web_sys::Element>()
-                                                                            && let Ok(input) = el.clone().dyn_into::<web_sys::HtmlInputElement>()
-                                                                        {
-                                                                            focus_no_scroll(&input);
-                                                                            if select_all_on_mount() {
-                                                                                input.select();
-                                                                            } else {
-                                                                                let len = input.value().encode_utf16().count() as u32;
-                                                                                let _ = input.set_selection_range(len, len);
-                                                                            }
-                                                                        }
-                                                                    }
-                                                                    #[cfg(not(target_arch = "wasm32"))]
-                                                                    let _ = event;
-                                                                },
-                                                                oninput: move |event: FormEvent| {
-                                                                    if let Some(edit) = active_edit.write().as_mut() {
-                                                                        edit.draft = event.value();
-                                                                        edit.error = None;
-                                                                    }
-                                                                },
-                                                                onkeydown: move |event: KeyboardEvent| {
-                                                                    let data = event.data();
-                                                                    let Some(key) = data.downcast::<web_sys::KeyboardEvent>() else {
-                                                                        return;
-                                                                    };
-                                                                    event.stop_propagation();
-                                                                    if key.is_composing() {
-                                                                        return;
-                                                                    }
-                                                                    match key.key().as_str() {
-                                                                        "Enter" => {
-                                                                            event.prevent_default();
-                                                                            submit_edit.call(());
-                                                                        }
-                                                                        "Escape" => {
-                                                                            event.prevent_default();
-                                                                            cancel_edit.call(());
-                                                                        }
-                                                                        _ => {}
-                                                                    }
-                                                                },
-                                                            }
-                                                        } else {
-                                                            span { class: "v-eg-cell-text", "{cell_text}" }
-                                                        }
+                                    let cell = GridCellId::new(row_enter.clone(), col_enter.clone());
+                                    on_cell_pointer_enter.call((cell, pe.buttons(), dom::position(pe)));
+                                },
+                                ondoubleclick: move |_| {
+                                    let cell = GridCellId::new(row_dbl.clone(), col_dbl.clone());
+                                    on_cell_double_click.call(cell);
+                                },
+                                if is_editing {
+                                    input {
+                                        class: "v-eg-editor",
+                                        "data-slot": "editable-grid-editor",
+                                        r#type: "text",
+                                        value: "{draft}",
+                                        placeholder: placeholder.as_deref(),
+                                        aria_label: "{editor_aria_label}",
+                                        aria_invalid: bool_attr(is_invalid),
+                                        aria_describedby: editor_describedby,
+                                        readonly: edit_pending,
+                                        onmounted: move |event: MountedEvent| {
+                                            #[cfg(target_arch = "wasm32")]
+                                            {
+                                                if let Some(el) = event.data().downcast::<web_sys::Element>()
+                                                    && let Ok(input) = el.clone().dyn_into::<web_sys::HtmlInputElement>()
+                                                {
+                                                    focus_no_scroll(&input);
+                                                    if select_all_on_mount() {
+                                                        input.select();
+                                                    } else {
+                                                        let len = input.value().encode_utf16().count() as u32;
+                                                        let _ = input.set_selection_range(len, len);
                                                     }
                                                 }
                                             }
-                                        }
+                                            #[cfg(not(target_arch = "wasm32"))]
+                                            let _ = (event, select_all_on_mount);
+                                        },
+                                        oninput: move |event: FormEvent| {
+                                            on_edit_input.call(event.value());
+                                        },
+                                        onkeydown: move |event: KeyboardEvent| {
+                                            let data = event.data();
+                                            let Some(key) = data.downcast::<web_sys::KeyboardEvent>() else {
+                                                return;
+                                            };
+                                            event.stop_propagation();
+                                            if key.is_composing() {
+                                                return;
+                                            }
+                                            match key.key().as_str() {
+                                                "Enter" => {
+                                                    event.prevent_default();
+                                                    submit_edit.call(());
+                                                }
+                                                "Escape" => {
+                                                    event.prevent_default();
+                                                    cancel_edit.call(());
+                                                }
+                                                _ => {}
+                                            }
+                                        },
                                     }
+                                } else {
+                                    span { class: "v-eg-cell-text", "{cell_text}" }
                                 }
                             }
-                        }
-                    }
-                    if rw.trailing_spacer_px > 0 {
-                        div {
-                            class: "v-eg-row-spacer",
-                            aria_hidden: "true",
-                            style: "height:{rw.trailing_spacer_px}px;width:{total_width_px}px;",
                         }
                     }
                 }

@@ -25,6 +25,7 @@ use crate::{
         chart_tooltip::format_tooltip_value,
     },
 };
+use ariadyne_foundation::hooks::set_if_changed;
 
 /// Which part of a dataset a legend button controls.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -297,9 +298,11 @@ fn ChartTableSection(
     let requested = table_page();
     let (rows, page, total_pages, total_rows) =
         table_row_page(&data, &series, requested, CHART_TABLE_PAGE_SIZE);
-    if requested != page {
-        table_page.set(page);
-    }
+    use_effect(use_reactive((&requested, &page), move |(req, clamped)| {
+        if req != clamped {
+            set_if_changed(table_page, clamped);
+        }
+    }));
     let range = (total_rows > CHART_TABLE_PAGE_SIZE).then(|| {
         let start = page * CHART_TABLE_PAGE_SIZE;
         let end = start + rows.len();
@@ -442,16 +445,24 @@ pub(crate) fn ChartFrameReactive(
     let id = use_chart_id();
     let entry = use_frame_entry();
     let (measure, width) = use_plot_width();
-    let mut active = use_signal(|| None::<usize>);
+    let active = use_signal(|| None::<usize>);
     let keyboard = use_signal(|| false);
     let pointer = use_signal(|| PlotPoint { x: 80.0, y: 60.0 });
     let mut hidden = use_signal(Vec::<String>::new);
-    let mut table = use_signal(|| (table_visible, table_visible));
-    if table.peek().0 != table_visible {
-        table.set((table_visible, table_visible));
-    }
+    let table = use_signal(|| (table_visible, table_visible));
+    use_effect(use_reactive(&table_visible, move |visible| {
+        if table.peek().0 != visible {
+            set_if_changed(table, (visible, visible));
+        }
+    }));
     let ledger = appearance == Some(ChartAppearance::Ledger);
-    let expanded = show_table && (ledger || table().1);
+    let (tracked_prop, open_state) = table();
+    let table_open = if tracked_prop == table_visible {
+        open_state
+    } else {
+        table_visible
+    };
+    let expanded = show_table && (ledger || table_open);
     let points = legend_mode == ChartLegendMode::Points;
     let mut series = series;
     for (i, item) in series.iter_mut().enumerate() {
@@ -476,7 +487,7 @@ pub(crate) fn ChartFrameReactive(
         } else {
             keys.push(key);
         }
-        active.set(None);
+        set_if_changed(active, None);
     });
     let source_count = data.len();
     let source = data;
@@ -512,9 +523,7 @@ pub(crate) fn ChartFrameReactive(
     let right = width - 18.0;
     let inspect = use_callback(move |index: usize| {
         let next = Some(index.min(count.saturating_sub(1)));
-        if *active.peek() != next {
-            active.set(next);
-        }
+        set_if_changed(active, next);
     });
     let state = ReactiveChartPlotState {
         width,
@@ -580,7 +589,7 @@ pub(crate) fn ChartFrameReactive(
                             }
                         }
                         div { class: "v-chart-plot", "data-slot": "chart-plot", style: "height:300px",
-                            onmounted: measure, onpointerleave: move |_| active.set(None),
+                            onmounted: measure, onpointerleave: move |_| { set_if_changed(active, None); },
                             if show_plot {
                                 ChartSvgHost {
                                     state: state.clone(), interaction, caption: caption.clone(),
@@ -602,7 +611,7 @@ pub(crate) fn ChartFrameReactive(
                             Button {
                                 variant: ButtonVariant::Ghost, size: ButtonSize::Sm,
                                 aria_expanded: "{expanded}", aria_controls: "{id}-data",
-                                onclick: move |_| table.set((table_visible, !expanded)),
+                                onclick: move |_| { set_if_changed(table, (table_visible, !expanded)); },
                                 if expanded { "Hide data" } else { "Show data" }
                             }
                         }
@@ -632,13 +641,11 @@ fn ChartSvgHost(
         left,
         right,
         id,
-        mut active,
+        active,
         inspect,
         ..
     } = state;
     let count = state.data.len();
-    let mut keyboard = keyboard;
-    let mut pointer = pointer;
     let layout = Layout {
         width,
         left,
@@ -651,7 +658,7 @@ fn ChartSvgHost(
         let last = count.saturating_sub(1);
         let next = match event.key() {
             Key::Escape => {
-                active.set(None);
+                set_if_changed(active, None);
                 return;
             }
             Key::Home => 0,
@@ -661,33 +668,56 @@ fn ChartSvgHost(
             _ => return,
         };
         event.prevent_default();
-        keyboard.set(true);
+        set_if_changed(keyboard, true);
         inspect.call(next);
-        pointer.set(PlotPoint {
-            x: left + (right - left) * (next as f64 + 0.5) / count.max(1) as f64,
-            y: HEIGHT * 0.36,
-        });
+        set_if_changed(
+            pointer,
+            PlotPoint {
+                x: left + (right - left) * (next as f64 + 0.5) / count.max(1) as f64,
+                y: HEIGHT * 0.36,
+            },
+        );
     });
     let mut host = use_hook(|| CopyValue::new(None::<web_sys::Element>));
+    let mut cached_rect = use_hook(|| CopyValue::new(None::<(f64, f64, f64, f64)>));
+    let mut invalidate_guards =
+        use_hook(|| CopyValue::new(None::<(Option<dom::Resizes>, Option<dom::Listener>)>));
+    use_drop(move || {
+        let _ = invalidate_guards.try_write().map(|mut slot| *slot = None);
+    });
+    let measure_rect = use_callback(move |()| {
+        let next = host.peek().as_ref().and_then(|node| {
+            let rect = node.get_bounding_client_rect();
+            (rect.width() > 0.0 && rect.height() > 0.0)
+                .then(|| (rect.left(), rect.top(), rect.width(), rect.height()))
+        });
+        let _ = cached_rect.try_write().map(|mut slot| *slot = next);
+    });
     let track = use_callback(move |event: PointerEvent| {
         let data = event.data();
         let Some(native) = data.downcast::<web_sys::PointerEvent>() else {
             return;
         };
-        let Some(node) = host.peek().clone() else {
+        let cached = *cached_rect.peek();
+        let rect = cached.or_else(|| {
+            let node = host.peek().clone()?;
+            let r = node.get_bounding_client_rect();
+            (r.width() > 0.0 && r.height() > 0.0).then(|| {
+                let tuple = (r.left(), r.top(), r.width(), r.height());
+                let _ = cached_rect.try_write().map(|mut slot| *slot = Some(tuple));
+                tuple
+            })
+        });
+        let Some((r_left, r_top, r_width, r_height)) = rect else {
             return;
         };
-        let rect = node.get_bounding_client_rect();
-        if rect.width() <= 0.0 || rect.height() <= 0.0 {
-            return;
-        }
         let (x, y) = dom::position(native);
         let p = PlotPoint {
-            x: (x - rect.left()) * width / rect.width(),
-            y: (y - rect.top()) * HEIGHT / rect.height(),
+            x: (x - r_left) * width / r_width,
+            y: (y - r_top) * HEIGHT / r_height,
         };
-        keyboard.set(false);
-        pointer.set(p);
+        set_if_changed(keyboard, false);
+        set_if_changed(pointer, p);
         if let Some(index) = layout.index(p) {
             inspect.call(index);
         }
@@ -702,17 +732,36 @@ fn ChartSvgHost(
             "aria-describedby": active().filter(|&index| index < count).map(|_| format!("{id}-tooltip")),
             class: "v-chart-svg", "data-slot": "chart-svg",
             onmounted: move |event: MountedEvent| {
-                host.set(event.data().downcast::<web_sys::Element>().cloned());
+                let el = event.data().downcast::<web_sys::Element>().cloned();
+                host.set(el.clone());
+                cached_rect.set(None);
+                let resize = el.as_ref().and_then(|node| {
+                    let obs = dom::Resizes::new(move |_| {
+                        let _ = cached_rect.try_write().map(|mut slot| *slot = None);
+                    })?;
+                    obs.observe(node);
+                    Some(obs)
+                });
+                let scroll = dom::window().map(|win| {
+                    dom::capture(&win, "scroll", move |_: web_sys::Event| {
+                        let _ = cached_rect.try_write().map(|mut slot| *slot = None);
+                    })
+                });
+                invalidate_guards.set(Some((resize, scroll)));
                 fade.call(event);
             },
+            onpointerenter: move |_| measure_rect.call(()),
             onfocus: move |_| {
-                keyboard.set(true);
+                set_if_changed(keyboard, true);
                 if active.peek().is_none() {
                     inspect.call(0);
-                    pointer.set(PlotPoint { x: left, y: TOP });
+                    set_if_changed(pointer, PlotPoint { x: left, y: TOP });
                 }
             },
-            onblur: move |_| { keyboard.set(false); active.set(None); },
+            onblur: move |_| {
+                set_if_changed(keyboard, false);
+                set_if_changed(active, None);
+            },
             onkeydown: keydown, onpointermove: track,
             {children}
         }

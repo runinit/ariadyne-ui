@@ -17,6 +17,7 @@ use super::{Direction, resolve_direction, use_direction};
 use crate::attributes::attributes;
 use crate::{
     attributes::{merge, style},
+    hooks::{set_if_changed, try_set_if_changed},
     motion::{
         BROWSER, Mount,
         animation::Transition,
@@ -504,14 +505,55 @@ fn write_scroll_pos(el: &web_sys::Element, vertical: bool, pos: f64) {
     el.scroll_to_with_scroll_to_options(&options);
 }
 
+fn sample_scroll_velocity(
+    feedback: &Rc<FeedbackState>,
+    owner: &web_sys::Element,
+    previous: &Cell<f64>,
+    last_time: &Cell<f64>,
+) {
+    let next = read_scroll_pos(owner, feedback.orientation.is_vertical());
+    let now = dom::now();
+    let delta = next - previous.get();
+    let impulse = scroll_velocity(delta, now - last_time.get());
+    previous.set(next);
+    last_time.set(now);
+    if delta == 0.0 {
+        return;
+    }
+    feedback.rail.attr(
+        "data-direction",
+        if delta > 0.0 { "forward" } else { "backward" },
+    );
+    if !feedback.active.get() {
+        return;
+    }
+    feedback.rail.attr("data-scrolling", "true");
+    feedback
+        .rail
+        .attr("data-scroll-velocity", &js_fixed_3(impulse));
+    feedback
+        .velocity
+        .follow(impulse, spring_transition(RESPONSIVE));
+    let timer_feedback = Rc::downgrade(feedback);
+    *feedback.scroll_timer.borrow_mut() = Some(timer::after(120.0, move || {
+        if let Some(fb) = timer_feedback.upgrade() {
+            fb.velocity.follow(0.0, spring_transition(RESPONSIVE));
+            let _ = fb.rail.remove_attribute("data-scrolling");
+            let _ = fb.rail.remove_attribute("data-scroll-velocity");
+        }
+    }));
+}
+
 fn attach_scroll_velocity_listener(
     feedback: Rc<FeedbackState>,
     owner: web_sys::Element,
     document_scroll: bool,
 ) -> Option<ScrollListenerGuard> {
     let orientation = feedback.orientation;
-    let read = move |el: &web_sys::Element| read_scroll_pos(el, orientation.is_vertical());
-    let previous = Rc::new(Cell::new(read(&owner)));
+    let previous = Rc::new(Cell::new(read_scroll_pos(
+        &owner,
+        orientation.is_vertical(),
+    )));
     let last_time = Rc::new(Cell::new(dom::now()));
     let target: web_sys::EventTarget = if document_scroll {
         dom::window()?.into()
@@ -520,37 +562,7 @@ fn attach_scroll_velocity_listener(
     };
     let feedback_clone = Rc::clone(&feedback);
     let listener = dom::listen(&target, "scroll", move |_: web_sys::Event| {
-        let next = read(&owner);
-        let now = dom::now();
-        let delta = next - previous.get();
-        let impulse = scroll_velocity(delta, now - last_time.get());
-        previous.set(next);
-        last_time.set(now);
-        if delta == 0.0 {
-            return;
-        }
-        feedback_clone.rail.attr(
-            "data-direction",
-            if delta > 0.0 { "forward" } else { "backward" },
-        );
-        if !feedback_clone.active.get() {
-            return;
-        }
-        feedback_clone.rail.attr("data-scrolling", "true");
-        feedback_clone
-            .rail
-            .attr("data-scroll-velocity", &js_fixed_3(impulse));
-        feedback_clone
-            .velocity
-            .follow(impulse, spring_transition(RESPONSIVE));
-        let timer_feedback = Rc::downgrade(&feedback_clone);
-        *feedback_clone.scroll_timer.borrow_mut() = Some(timer::after(120.0, move || {
-            if let Some(fb) = timer_feedback.upgrade() {
-                fb.velocity.follow(0.0, spring_transition(RESPONSIVE));
-                let _ = fb.rail.remove_attribute("data-scrolling");
-                let _ = fb.rail.remove_attribute("data-scroll-velocity");
-            }
-        }));
+        sample_scroll_velocity(&feedback_clone, &owner, &previous, &last_time);
     });
     Some(ScrollListenerGuard {
         _listener: listener,
@@ -570,6 +582,7 @@ fn use_scroll_feedback(
     document_scroll: bool,
     explicit_owner: Option<ReadSignal<Option<HtmlElement>>>,
     viewport_owner: Option<Signal<Option<HtmlElement>>>,
+    attach_scroll_listener: bool,
 ) -> ScrollFeedback {
     let choreography = use_choreography();
     let (watch_vis, stage) = use_motion_visibility();
@@ -591,7 +604,7 @@ fn use_scroll_feedback(
     let mut scroll_guard = use_hook(|| CopyValue::new(None::<ScrollListenerGuard>));
     use_effect(move || {
         scroll_guard.set(None);
-        if !BROWSER {
+        if !BROWSER || !attach_scroll_listener {
             return;
         }
         let Some(fb) = feedback() else { return };
@@ -992,8 +1005,8 @@ fn ScrollAreaCorner() -> Element {
     let ctx = use_context::<ScrollAreaContext>();
     let has_both = (ctx.scrollbar_x)().is_some() && (ctx.scrollbar_y)().is_some();
     let show = (ctx.scroll_type)() != ScrollAreaType::Scroll && has_both;
-    let mut cw = ctx.corner_width;
-    let mut ch = ctx.corner_height;
+    let cw = ctx.corner_width;
+    let ch = ctx.corner_height;
 
     let mut resize_guard = use_hook(|| CopyValue::new(None::<Resizes>));
     use_effect(move || {
@@ -1004,18 +1017,18 @@ fn ScrollAreaCorner() -> Element {
         let sx = (ctx.scrollbar_x)();
         let sy = (ctx.scrollbar_y)();
         if !show {
-            cw.set(0.0);
-            ch.set(0.0);
+            set_if_changed(cw, 0.0);
+            set_if_changed(ch, 0.0);
             return;
         }
-        let mut measure = {
+        let measure = {
             let sx = sx.clone();
             let sy = sy.clone();
             move || {
                 let h = sx.as_ref().map_or(0.0, |el| f64::from(el.offset_height()));
                 let w = sy.as_ref().map_or(0.0, |el| f64::from(el.offset_width()));
-                cw.set(w);
-                ch.set(h);
+                set_if_changed(cw, w);
+                set_if_changed(ch, h);
             }
         };
         measure();
@@ -1255,7 +1268,7 @@ pub fn ScrollBar(
     }
 
     // Track visibility based on ScrollAreaType.
-    let mut visible = use_signal(|| false);
+    let visible = use_signal(|| false);
     let mut vis_guard = use_hook(|| CopyValue::new(None::<VisGuard>));
     use_effect(move || {
         vis_guard.set(None);
@@ -1266,7 +1279,7 @@ pub fn ScrollBar(
         let hide_delay = f64::from((ctx.scroll_hide_delay)());
         match scroll_type {
             ScrollAreaType::Always => {
-                visible.set(true);
+                set_if_changed(visible, true);
             }
             ScrollAreaType::Auto => {
                 let Some(vp) = (ctx.viewport)() else { return };
@@ -1278,9 +1291,7 @@ pub fn ScrollBar(
                         } else {
                             vp.offset_height() < vp.scroll_height()
                         };
-                        if *visible.peek() != overflow {
-                            visible.set(overflow);
-                        }
+                        set_if_changed(visible, overflow);
                     }
                 };
                 let debounce: Rc<RefCell<Option<Timer>>> = Rc::new(RefCell::new(None));
@@ -1311,12 +1322,12 @@ pub fn ScrollBar(
                 let enter_timer = Rc::clone(&hide_timer);
                 let enter = dom::listen(&root, "pointerenter", move |_: web_sys::Event| {
                     enter_timer.borrow_mut().take();
-                    let _ = visible.try_write().map(|mut v| *v = true);
+                    try_set_if_changed(visible, true);
                 });
                 let leave_timer = Rc::clone(&hide_timer);
                 let leave = dom::listen(&root, "pointerleave", move |_: web_sys::Event| {
                     *leave_timer.borrow_mut() = Some(timer::after(hide_delay, move || {
-                        let _ = visible.try_write().map(|mut v| *v = false);
+                        try_set_if_changed(visible, false);
                     }));
                 });
                 vis_guard.set(Some(VisGuard {
@@ -1344,10 +1355,10 @@ pub fn ScrollBar(
                     };
                     if pos != prev.get() {
                         prev.set(pos);
-                        let _ = visible.try_write().map(|mut v| *v = true);
+                        try_set_if_changed(visible, true);
                         *scroll_timer.borrow_mut() =
                             Some(timer::after(100.0 + hide_delay, move || {
-                                let _ = visible.try_write().map(|mut v| *v = false);
+                                try_set_if_changed(visible, false);
                             }));
                     }
                 });
@@ -1375,7 +1386,7 @@ pub fn ScrollBar(
         active,
         dragging,
         set_dragging,
-    } = use_scroll_feedback(false, None, Some(ctx.viewport));
+    } = use_scroll_feedback(false, None, Some(ctx.viewport), true);
 
     let mount_rail = use_behaviour(move |el: HtmlElement| {
         let mut slot = if is_horizontal {
@@ -1842,8 +1853,11 @@ fn OwnedScrollBar(
     );
     let generated_id = crate::id::use_instance_id("page-scroll");
     let controlled_id = use_signal(|| generated_id.clone());
-    let metrics = use_signal(OwnedMetrics::default);
+    let mut metrics = use_hook(|| CopyValue::new(OwnedMetrics::default()));
+    let layout_state = use_signal(|| (0.0_f64, false));
     let mut rail_el = use_signal(|| None::<HtmlElement>);
+    let mut thumb_el = use_hook(|| CopyValue::new(None::<HtmlElement>));
+    let thumb_style = use_hook(|| Rc::new(RefCell::new(dom::CachedStyle::new())));
     let drag = use_hook(|| Rc::new(RefCell::new(None::<OwnedDrag>)));
 
     let explicit_owner = (!is_document).then_some(scroll_element);
@@ -1853,7 +1867,7 @@ fn OwnedScrollBar(
         active,
         dragging,
         set_dragging,
-    } = use_scroll_feedback(is_document, explicit_owner, None);
+    } = use_scroll_feedback(is_document, explicit_owner, None, false);
 
     let mount_rail = use_behaviour(move |el: HtmlElement| {
         rail_el.set(Some(el.clone()));
@@ -1879,7 +1893,7 @@ fn OwnedScrollBar(
         _resize: Option<Resizes>,
         _listeners: Vec<Listener>,
         _owner_guard: ScrollbarOwnerGuard,
-        _ticker: Rc<RefCell<Option<Ticker>>>,
+        _frame: Rc<RefCell<Option<frame::OnceHandle>>>,
         owner: web_sys::Element,
         previous_id: Option<String>,
         generated_id: String,
@@ -1887,7 +1901,7 @@ fn OwnedScrollBar(
 
     impl Drop for OwnedObserverGuard {
         fn drop(&mut self) {
-            self._ticker.borrow_mut().take();
+            self._frame.borrow_mut().take();
             if self.previous_id.is_none()
                 && self.owner.get_attribute("id").as_deref() == Some(self.generated_id.as_str())
             {
@@ -1895,6 +1909,21 @@ fn OwnedScrollBar(
             }
         }
     }
+
+    let paint_thumb = {
+        let thumb_style = Rc::clone(&thumb_style);
+        move |thumb: &HtmlElement, m: OwnedMetrics| {
+            let Ok(mut cache) = thumb_style.try_borrow_mut() else {
+                return;
+            };
+            cache.set_el(thumb, "height", &format!("{}px", m.thumb_size));
+            cache.set_el(
+                thumb,
+                "transform",
+                &format!("translateY({}px)", m.thumb_offset),
+            );
+        }
+    };
 
     let mut observer_guard = use_hook(|| CopyValue::new(None::<OwnedObserverGuard>));
     let gen_id_effect = generated_id.clone();
@@ -1928,17 +1957,16 @@ fn OwnedScrollBar(
             acquire_element_scrollbar(&owner)
         };
         let id_value = previous_id.clone().unwrap_or_else(|| gen_id_effect.clone());
-        let ticker: Rc<RefCell<Option<Ticker>>> = Rc::new(RefCell::new(None));
-        let measure = {
+        let pending_frame: Rc<RefCell<Option<frame::OnceHandle>>> = Rc::new(RefCell::new(None));
+        let last_valuenow: Rc<Cell<Option<i64>>> = Rc::new(Cell::new(None));
+        let mut measure = {
             let owner = owner.clone();
             let rail = rail.clone();
             let id_value = id_value.clone();
+            let last_valuenow = Rc::clone(&last_valuenow);
+            let paint_thumb = paint_thumb.clone();
             move || {
-                let mut cid = controlled_id;
-                let mut mets = metrics;
-                if cid.try_read().is_ok_and(|c| *c != id_value) {
-                    let _ = cid.try_write().map(|mut c| *c = id_value.clone());
-                }
+                try_set_if_changed(controlled_id, id_value.clone());
                 let scroll_top = read_scroll_pos(&owner, true);
                 let client_height = f64::from(owner.client_height());
                 let geom = page_scroll_geometry(
@@ -1968,23 +1996,32 @@ fn OwnedScrollBar(
                     viewport: client_height,
                     native_fallback,
                 };
-                if mets.try_read().is_ok_and(|m| *m != next) {
-                    let _ = mets.try_write().map(|mut m| *m = next);
+                if metrics.try_read().is_ok_and(|m| *m != next) {
+                    let _ = metrics.try_write().map(|mut m| *m = next);
                 }
+                if let Some(thumb) = thumb_el.try_read().ok().and_then(|slot| slot.clone()) {
+                    paint_thumb(&thumb, next);
+                }
+                let valuenow = scroll_top.clamp(0.0, geom.max_scroll).round() as i64;
+                if last_valuenow.get() != Some(valuenow) {
+                    last_valuenow.set(Some(valuenow));
+                    rail.attr("aria-valuenow", &valuenow.to_string());
+                }
+                try_set_if_changed(layout_state, (geom.max_scroll, native_fallback));
             }
         };
         measure();
         let schedule = {
-            let ticker = Rc::clone(&ticker);
+            let pending_frame = Rc::clone(&pending_frame);
             let measure = measure.clone();
             move || {
-                if ticker.borrow().is_some() {
+                if pending_frame.borrow().is_some() {
                     return;
                 }
-                let t = Rc::clone(&ticker);
-                let m = measure.clone();
-                *ticker.borrow_mut() = Some(frame::repeat(move |_| {
-                    t.borrow_mut().take();
+                let slot = Rc::clone(&pending_frame);
+                let mut m = measure.clone();
+                *pending_frame.borrow_mut() = Some(frame::once(move |_| {
+                    slot.borrow_mut().take();
                     m();
                 }));
             }
@@ -2010,8 +2047,14 @@ fn OwnedScrollBar(
             owner.clone().into()
         };
         let s1 = schedule.clone();
+        let vel_owner = owner.clone();
+        let vel_prev = Cell::new(read_scroll_pos(&owner, true));
+        let vel_time = Cell::new(dom::now());
         listeners.push(dom::listen(&source, "scroll", move |_: web_sys::Event| {
-            s1()
+            if let Ok(Some(fb)) = feedback.try_read().map(|g| g.clone()) {
+                sample_scroll_velocity(&fb, &vel_owner, &vel_prev, &vel_time);
+            }
+            s1();
         }));
         let s2 = schedule.clone();
         listeners.push(dom::listen(&source, "input", move |_: web_sys::Event| s2()));
@@ -2029,15 +2072,16 @@ fn OwnedScrollBar(
             _resize: resize,
             _listeners: listeners,
             _owner_guard: owner_guard,
-            _ticker: ticker,
+            _frame: pending_frame,
             owner,
             previous_id,
             generated_id: gen_id_effect.clone(),
         }));
     });
 
-    let current = metrics();
-    let has_overflow = (is_document || scroll_element().is_some()) && current.max_scroll > 0.0;
+    let (max_scroll, native_fallback) = layout_state();
+    let initial_scroll_top = metrics.try_read().map_or(0.0, |m| m.scroll_top);
+    let has_overflow = (is_document || scroll_element().is_some()) && max_scroll > 0.0;
     let aria_label = find_attr_text(&attributes, "aria-label").unwrap_or_else(|| {
         if is_document {
             "Page scroll position".to_string()
@@ -2080,17 +2124,11 @@ fn OwnedScrollBar(
         Attribute::new("aria-controls", controlled_id(), None, false),
         Attribute::new("aria-orientation", "vertical", None, false),
         Attribute::new("aria-valuemin", "0", None, false),
-        Attribute::new(
-            "aria-valuemax",
-            current.max_scroll.round().to_string(),
-            None,
-            false,
-        ),
+        Attribute::new("aria-valuemax", max_scroll.round().to_string(), None, false),
         Attribute::new(
             "aria-valuenow",
-            current
-                .scroll_top
-                .clamp(0.0, current.max_scroll)
+            initial_scroll_top
+                .clamp(0.0, max_scroll)
                 .round()
                 .to_string(),
             None,
@@ -2098,7 +2136,7 @@ fn OwnedScrollBar(
         ),
         Attribute::new(
             "tabindex",
-            if has_overflow && !current.native_fallback {
+            if has_overflow && !native_fallback {
                 "0"
             } else {
                 "-1"
@@ -2108,13 +2146,13 @@ fn OwnedScrollBar(
         ),
         Attribute::new("class", "v-page-scrollbar", None, false),
     ];
-    if current.native_fallback {
+    if native_fallback {
         base.push(Attribute::new("data-native-fallback", "true", None, false));
     }
     if dragging() {
         base.push(Attribute::new("data-dragging", "true", None, false));
     }
-    if !has_overflow || current.native_fallback {
+    if !has_overflow || native_fallback {
         base.push(Attribute::new("aria-hidden", "true", None, false));
     }
     base.extend(appearance_style_attrs(&appearance));
@@ -2264,12 +2302,35 @@ fn OwnedScrollBar(
         },
     });
 
+    let thumb_mount_style = Rc::clone(&thumb_style);
+    let mount_thumb = use_behaviour(move |el: HtmlElement| {
+        thumb_el.set(Some(el.clone()));
+        if let Ok(mut cache) = thumb_mount_style.try_borrow_mut() {
+            cache.clear();
+            let m = *metrics.peek();
+            cache.set_el(&el, "height", &format!("{}px", m.thumb_size));
+            cache.set_el(
+                &el,
+                "transform",
+                &format!("translateY({}px)", m.thumb_offset),
+            );
+        }
+        struct ClearThumb(CopyValue<Option<HtmlElement>>);
+        impl Drop for ClearThumb {
+            fn drop(&mut self) {
+                let _ = self.0.try_write().map(|mut slot| *slot = None);
+            }
+        }
+        ClearThumb(thumb_el)
+    });
+
     rsx! {
         div {
             ..merge(vec![base, handlers, attributes]),
             div {
                 "data-slot": "page-scrollbar-thumb",
-                style: "height:{current.thumb_size}px;transform:translateY({current.thumb_offset}px)",
+                style: "height:0px;transform:translateY(0px)",
+                onmounted: mount_thumb,
                 if appearance.scrollbar_variant == ScrollbarVariant::Organic {
                     ScrollThumbPaint { orientation: ScrollOrientation::Vertical }
                 }

@@ -315,7 +315,8 @@ void main(){
         options: Cell<Options>,
         probe: Option<gl::ColorProbe>,
         program: Cell<Option<Program>>,
-        dirty: Cell<bool>,
+        dirty_size: Cell<bool>,
+        dirty_theme: Cell<bool>,
         target: Cell<[f64; 2]>,
         pointer: Cell<[f64; 2]>,
         frames: gl::FieldFrames,
@@ -327,8 +328,13 @@ void main(){
                 .request(self, self.options.get().visible, Self::draw);
         }
 
+        fn resize(self: &Rc<Self>) {
+            self.dirty_size.set(true);
+            self.request();
+        }
+
         fn repaint(self: &Rc<Self>) {
-            self.dirty.set(true);
+            self.dirty_theme.set(true);
             self.request();
         }
 
@@ -345,7 +351,7 @@ void main(){
             };
             let gl = &program.gl;
             let options = self.options.get();
-            if self.dirty.take() || first {
+            if self.dirty_size.take() || first {
                 let ShaderSize { width, height } = shader_resolution(
                     f64::from(self.host.client_width()),
                     f64::from(self.host.client_height()),
@@ -357,7 +363,8 @@ void main(){
                 }
                 gl.viewport(0, 0, width as i32, height as i32);
                 gl.uniform2f(program.size.as_ref(), width as f32, height as f32);
-
+            }
+            if self.dirty_theme.take() || first {
                 program.repaint(&self.host, self.probe.as_ref(), options.tone);
             }
             let params = options.params;
@@ -393,6 +400,7 @@ void main(){
     /// Owns the observers, event listeners, frame callback and GPU resources for one field.
     struct Handle {
         _resume: priority::DecorativeResumeGuard,
+        _visibility: dom::VisibilityChangeGuard,
         field: Rc<Field>,
         _listeners: Vec<dom::Listener>,
         _resizes: Option<dom::Resizes>,
@@ -403,7 +411,7 @@ void main(){
         fn update(&self, options: Options) {
             let field = &self.field;
             if field.options.replace(options).tone != options.tone {
-                field.dirty.set(true);
+                field.dirty_theme.set(true);
             }
             field.frames.cancel();
             field.request();
@@ -461,14 +469,15 @@ void main(){
             }),
             probe: gl::ColorProbe::new(),
             program: Cell::default(),
-            dirty: Cell::new(true),
+            dirty_size: Cell::new(true),
+            dirty_theme: Cell::new(true),
             pointer: Cell::new([0.5; 2]),
             target: Cell::new([0.5; 2]),
             frames: gl::FieldFrames::default(),
         });
         let lost = field.clone();
         let restored = field.clone();
-        let mut listeners = vec![
+        let listeners = vec![
             dom::listen_active(&field.canvas, "webglcontextlost", move |event: Event| {
                 event.prevent_default();
                 lost.frames.suspend();
@@ -477,22 +486,17 @@ void main(){
             }),
             dom::listen(&field.canvas, "webglcontextrestored", move |_: Event| {
                 restored.frames.restore();
+                restored.dirty_size.set(true);
                 restored.repaint();
             }),
         ];
-        if let Some(document) = dom::document() {
-            let field = field.clone();
-            listeners.push(dom::listen(
-                &document,
-                "visibilitychange",
-                move |_: Event| {
-                    field.frames.cancel();
-                    field.request();
-                },
-            ));
-        }
+        let vis_field = field.clone();
+        let visibility = dom::on_visibility_change(move || {
+            vis_field.frames.cancel();
+            vis_field.request();
+        });
         let size = field.clone();
-        let resizes = dom::Resizes::new(move |_| size.repaint());
+        let resizes = dom::Resizes::new(move |_| size.resize());
         if let Some(observer) = &resizes {
             observer.observe(&field.host);
         }
@@ -505,6 +509,7 @@ void main(){
         });
         Handle {
             _resume: resume,
+            _visibility: visibility,
             field,
             _listeners: listeners,
             _resizes: resizes,

@@ -276,16 +276,8 @@ fn use_measure(
                 schedule.call(())
             })
         });
-        guards.set(Some((resize, loaded)));
-        // The component owns the task. The Promise bridge keeps its JS handlers
-        // alive even if the task is cancelled before the font finishes loading.
-        if let Some(ready) = fonts.and_then(|fonts| fonts.ready().ok()) {
-            spawn(async move {
-                if ready.await.is_ok() {
-                    schedule.call(());
-                }
-            });
-        }
+        let fonts_ready = dom::on_fonts_ready_guard(move || schedule.call(()));
+        guards.set(Some((resize, loaded, fonts_ready)));
     });
     use_effect(use_reactive(
         (&shape, &content.to_owned(), &size, &curvature),
@@ -318,14 +310,10 @@ fn use_boundaries(
         let el: Host = host.into();
         check.call(el.clone());
         let root = el.clone();
-        let observer = dom::Mutations::new(move |_| check.call(root.clone()));
-        if let Some(obs) = &observer {
-            let mut ancestor = Some(el.clone());
-            while let Some(node) = ancestor {
-                obs.attributes(&node, &["data-flow", "data-no-glide"]);
-                ancestor = node.parent_element();
-            }
-        }
+        let observer =
+            dom::AncestorWatch::new(&el, None, &["data-flow", "data-no-glide"], move || {
+                check.call(root.clone())
+            });
         let enter = dom::capture(&el, "focus", move |_: web_sys::FocusEvent| focus.call(true));
         let root = el.clone();
         let leave = dom::capture(&el, "blur", move |event: web_sys::FocusEvent| {

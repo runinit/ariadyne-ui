@@ -351,25 +351,29 @@ pub fn ChartTooltip(
     #[props(extends = GlobalAttributes, extends = div)] attributes: Vec<Attribute>,
 ) -> Element {
     let timing = use_choreography();
-    let mut cached = use_signal(|| active.clone());
+    let cached = use_signal(|| active.clone());
     let mut mounted = use_signal(|| active.is_some());
     let on_exited = use_callback(move |()| {
         let _ = mounted.try_write().map(|mut m| *m = false);
     });
 
     let open = active.is_some();
-    if let Some(ref data) = active {
-        if cached.peek().as_ref() != Some(data) {
-            cached.set(Some(data.clone()));
-        }
-        if !*mounted.peek() {
-            mounted.set(true);
-        }
-    } else if (!BROWSER || timing.peek().quiet) && *mounted.peek() {
-        mounted.set(false);
-    }
+    let quiet = !BROWSER || timing.peek().quiet;
+    let next_cached = active.clone();
+    use_effect(use_reactive(
+        (&next_cached, &quiet),
+        move |(data, quiet)| {
+            if let Some(data) = data {
+                ariadyne_foundation::hooks::set_if_changed(cached, Some(data));
+                ariadyne_foundation::hooks::set_if_changed(mounted, true);
+            } else if quiet {
+                ariadyne_foundation::hooks::set_if_changed(mounted, false);
+            }
+        },
+    ));
 
-    if !mounted() {
+    let is_mounted = open || (!quiet && mounted());
+    if !is_mounted {
         return rsx! {};
     }
     let payload = match active {

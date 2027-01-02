@@ -440,12 +440,12 @@ pub fn Progress(
         let resize = if appearance != ProgressAppearance::Orbit {
             Resizes::new({
                 let state = state.clone();
-                let svg = svg.clone();
-                move |_| {
-                    let box_rect = svg.get_bounding_client_rect();
-                    state.width.set(box_rect.width());
-                    state.height.set(box_rect.height());
-                    state.paint();
+                move |sizes| {
+                    if let Some(&(w, h)) = sizes.last() {
+                        state.width.set(w);
+                        state.height.set(h);
+                        state.paint();
+                    }
                 }
             })
             .inspect(|observer| observer.observe(&svg))

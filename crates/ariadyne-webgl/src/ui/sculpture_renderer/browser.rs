@@ -3,7 +3,7 @@
 use super::gpu::Engine;
 use crate::motion::{
     Mount,
-    browser::{dom, priority},
+    browser::{dom, frame, priority},
     use_behaviour, use_motion_visibility,
 };
 use crate::ui::{
@@ -48,6 +48,7 @@ struct Stage {
     report: Callback<State>,
     hover: Option<MediaQueryList>,
     pointer: Cell<Option<(f64, f64)>>,
+    once_frame: RefCell<Option<frame::OnceHandle>>,
     frame: Cell<Option<i32>>,
     callback: OnceCell<Closure<dyn FnMut(f64)>>,
     previous: Cell<f64>,
@@ -61,6 +62,7 @@ struct Stage {
 
 impl Stage {
     fn cancel(&self) {
+        self.once_frame.borrow_mut().take();
         if let Some(id) = self.frame.take()
             && let Some(window) = dom::window()
         {
@@ -110,7 +112,17 @@ impl Stage {
             return;
         }
         if !self.options.get().run {
-            self.draw(0.);
+            if self.once_frame.borrow().is_some() {
+                return;
+            }
+            let weak = Rc::downgrade(self);
+            let handle = frame::once(move |_| {
+                if let Some(stage) = weak.upgrade() {
+                    stage.once_frame.borrow_mut().take();
+                    stage.draw(0.);
+                }
+            });
+            *self.once_frame.borrow_mut() = Some(handle);
             return;
         }
         let callback = self.callback.get_or_init(|| {
@@ -290,6 +302,7 @@ impl Handle {
                 .flatten(),
             engine: RefCell::default(),
             pointer: Cell::default(),
+            once_frame: RefCell::default(),
             frame: Cell::default(),
             callback: OnceCell::new(),
             previous: Cell::default(),
