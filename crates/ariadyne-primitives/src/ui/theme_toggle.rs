@@ -12,7 +12,7 @@ use crate::{
         BROWSER,
         animation::Transition,
         browser::{
-            dom::{ElementExt, StyleExt},
+            dom::{self, ElementExt},
             lane::LiveLane,
         },
         theme_transition::remember_theme_origin,
@@ -100,10 +100,11 @@ pub(crate) fn interpolate_icon_path(progress: f64) -> String {
 }
 
 fn apply_rotation(el: &SvgElement, deg: f64) {
+    let style = el.style();
     if deg == 0.0 {
-        el.style_to("transform", "none");
+        dom::set_style_prop(&style, "transform", "none");
     } else {
-        el.style_to("transform", &format!("rotate({deg}deg)"));
+        dom::set_style_prop(&style, "transform", &format!("rotate({deg}deg)"));
     }
 }
 
@@ -115,7 +116,7 @@ fn apply_body(el: &SvgElement, progress: f64) {
 fn apply_ray(el: &SvgElement, progress: f64) {
     let p = progress.clamp(0.0, 1.0);
     let formatted = fmt_ray(p);
-    el.style_to("opacity", &formatted);
+    dom::set_style_prop(&el.style(), "opacity", &formatted);
     el.attr("stroke-dasharray", &format!("{formatted} 1"));
     el.attr("stroke-dashoffset", "0");
 }
@@ -196,8 +197,9 @@ pub fn ThemeToggle(
                         let lane = LiveLane::new(g_target, move |deg| {
                             apply_rotation(&target_el, deg);
                         });
-                        el.style_to("transform-box", "fill-box");
-                        el.style_to("transform-origin", "50% 50%");
+                        let style = el.style();
+                        dom::set_style_prop(&style, "transform-box", "fill-box");
+                        dom::set_style_prop(&style, "transform-origin", "50% 50%");
                         apply_rotation(&el, g_target);
                         state.g = Some((el, lane));
                     } else if let Some((_, lane)) = state.g.as_ref() {
@@ -219,8 +221,9 @@ pub fn ThemeToggle(
                         let lane = LiveLane::new(body_target, move |p| {
                             apply_body(&target_el, p);
                         });
-                        el.style_to("transform-box", "fill-box");
-                        el.style_to("transform-origin", "50% 50%");
+                        let style = el.style();
+                        dom::set_style_prop(&style, "transform-box", "fill-box");
+                        dom::set_style_prop(&style, "transform-origin", "50% 50%");
                         apply_body(&el, body_target);
                         state.body = Some((el, lane));
                     } else if let Some((_, lane)) = state.body.as_ref() {

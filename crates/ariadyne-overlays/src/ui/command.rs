@@ -30,7 +30,7 @@ use crate::{
         BROWSER, FlowOptions, MorphCategory, Mount,
         animation::Transition,
         browser::{
-            dom::{self, ElementExt, StyleExt},
+            dom::{self, ElementExt},
             lane::LiveLane,
         },
         choreography::{duration, ease},
@@ -721,7 +721,7 @@ impl Drop for ResultsMotionGuard {
         self.observer.disconnect();
         self.lane.stop();
         if self.wrote_opacity.replace(false) {
-            self.node.style_to("--command-results-opacity", "");
+            dom::set_style_prop(&self.node.style(), "--command-results-opacity", "");
         }
     }
 }
@@ -834,11 +834,15 @@ pub(super) fn use_results_motion(mut results: CopyValue<CommandResults>) -> Moun
         let lane = Rc::new(LiveLane::new(1.0, move |value| {
             if (value - 1.0).abs() <= f64::EPSILON {
                 if wrote_for_lane.replace(false) {
-                    paint_node.style_to("--command-results-opacity", "");
+                    dom::set_style_prop(&paint_node.style(), "--command-results-opacity", "");
                 }
             } else {
                 wrote_for_lane.set(true);
-                paint_node.style_to("--command-results-opacity", &value.to_string());
+                dom::set_style_prop(
+                    &paint_node.style(),
+                    "--command-results-opacity",
+                    &value.to_string(),
+                );
             }
         }));
         *lane_for_mount.borrow_mut() = Some(Rc::clone(&lane));

@@ -20,7 +20,7 @@ use crate::{
     motion::{
         animation::Transition,
         browser::{
-            dom::{ElementExt, StyleExt},
+            dom::{self, ElementExt},
             lane::LiveLane,
         },
     },
@@ -161,11 +161,16 @@ fn mounted_svg(event: &MountedEvent) -> Option<(web_sys::Element, web_sys::SvgEl
 }
 
 #[cfg(target_arch = "wasm32")]
+fn set_svg_prop(svg: &web_sys::SvgElement, prop: &str, value: &str) {
+    dom::set_style_prop(&svg.style(), prop, value);
+}
+
+#[cfg(target_arch = "wasm32")]
 fn set_scale_transform(svg: &web_sys::SvgElement, scale: f64) {
     if (scale - 1.0).abs() <= 1e-4 {
-        svg.style_to("transform", "");
+        set_svg_prop(svg, "transform", "");
     } else {
-        svg.style_to("transform", &format!("scale({})", format_coord(scale)));
+        set_svg_prop(svg, "transform", &format!("scale({})", format_coord(scale)));
     }
 }
 
@@ -231,7 +236,7 @@ pub(crate) fn AnimatedChartGroup(
                 }
                 if let Some(scale) = &state.scale {
                     scale.jump(1.0);
-                    state.svg.style_to("transform", "");
+                    set_svg_prop(&state.svg, "transform", "");
                 }
             } else if (state.last_opacity - next_op).abs() > f64::EPSILON {
                 state.opacity.to(next_op, timing.transition.native(), || {});
@@ -250,7 +255,7 @@ pub(crate) fn AnimatedChartGroup(
                     let target = target_cell.peek().opacity;
                     let svg_op = svg.clone();
                     let op_lane = LiveLane::new(if timing.quiet { target } else { 0.0 }, move |v| {
-                        svg_op.style_to("opacity", &format_coord(v.clamp(0.0, 1.0)));
+                        set_svg_prop(&svg_op, "opacity", &format_coord(v.clamp(0.0, 1.0)));
                     });
                     let scale_lane = initial_scale.map(|s0| {
                         let svg_sc = svg.clone();
@@ -259,22 +264,22 @@ pub(crate) fn AnimatedChartGroup(
                         })
                     });
                     if use_scale_box {
-                        svg.style_to("transform-box", "fill-box");
-                        svg.style_to("transform-origin", "50% 50%");
+                        set_svg_prop(&svg, "transform-box", "fill-box");
+                        set_svg_prop(&svg, "transform-origin", "50% 50%");
                     }
                     if timing.quiet {
-                        svg.style_to("opacity", &format_coord(target.clamp(0.0, 1.0)));
+                        set_svg_prop(&svg, "opacity", &format_coord(target.clamp(0.0, 1.0)));
                         if use_scale_box {
-                            svg.style_to("transform", "");
+                            set_svg_prop(&svg, "transform", "");
                         }
                     } else {
-                        svg.style_to("opacity", "0");
+                        set_svg_prop(&svg, "opacity", "0");
                         op_lane.to(target, timing.transition.native(), || {});
                         if let (Some(s0), Some(lane)) = (initial_scale, scale_lane.as_ref()) {
                             set_scale_transform(&svg, s0);
                             let svg_done = svg.clone();
                             lane.to(1.0, timing.transition, move || {
-                                svg_done.style_to("transform", "");
+                                set_svg_prop(&svg_done, "transform", "");
                             });
                         }
                     }
@@ -475,7 +480,8 @@ pub(crate) fn AnimatedChartBar(
                         let live = Rc::clone(&live);
                         move || {
                             let s = *live.borrow();
-                            svg.style_to(
+                            set_svg_prop(
+                                &svg,
                                 "transform",
                                 &format!(
                                     "translateX({}px) translateY({}px)",
@@ -522,14 +528,15 @@ pub(crate) fn AnimatedChartBar(
                     let op_lane = {
                         let svg = svg.clone();
                         LiveLane::new(iop, move |v| {
-                            svg.style_to("opacity", &format_coord(v.clamp(0.0, 1.0)));
+                            set_svg_prop(&svg, "opacity", &format_coord(v.clamp(0.0, 1.0)));
                         })
                     };
                     el.attr("width", &format!("{}px", clean_zero(iw)));
                     el.attr("height", &format!("{}px", clean_zero(ih)));
-                    svg.style_to("transform-box", "fill-box");
-                    svg.style_to("transform-origin", "50% 50%");
-                    svg.style_to(
+                    set_svg_prop(&svg, "transform-box", "fill-box");
+                    set_svg_prop(&svg, "transform-origin", "50% 50%");
+                    set_svg_prop(
+                        &svg,
                         "transform",
                         &format!(
                             "translateX({}px) translateY({}px)",
@@ -537,7 +544,7 @@ pub(crate) fn AnimatedChartBar(
                             clean_zero(iy)
                         ),
                     );
-                    svg.style_to("opacity", &format_coord(iop));
+                    set_svg_prop(&svg, "opacity", &format_coord(iop));
                     if !timing.quiet {
                         animate_or_jump(&x_lane, t.x, false, timing.transition);
                         animate_or_jump(&y_lane, t.y, false, timing.transition);
@@ -676,11 +683,11 @@ pub(crate) fn AnimatedChartPath(
                     || use_scale_box
                     || (next_op - 1.0).abs() > f64::EPSILON
                 {
-                    state.svg.style_to("opacity", &format_coord(next_op));
+                    set_svg_prop(&state.svg, "opacity", &format_coord(next_op));
                 }
                 if let Some(scale) = &state.scale {
                     scale.jump(1.0);
-                    state.svg.style_to("transform", "");
+                    set_svg_prop(&state.svg, "transform", "");
                 }
             } else {
                 if state.last.d != next_d {
@@ -715,7 +722,7 @@ pub(crate) fn AnimatedChartPath(
                     if let Some(op_lane) = &state.opacity {
                         op_lane.to(next_op, timing.transition.native(), || {});
                     } else {
-                        state.svg.style_to("opacity", &format_coord(next_op));
+                        set_svg_prop(&state.svg, "opacity", &format_coord(next_op));
                     }
                 }
             }
@@ -779,7 +786,7 @@ pub(crate) fn AnimatedChartPath(
                     let op_lane = track_opacity.then(|| {
                         let svg = svg.clone();
                         LiveLane::new(start_op, move |v| {
-                            svg.style_to("opacity", &format_coord(v.clamp(0.0, 1.0)));
+                            set_svg_prop(&svg, "opacity", &format_coord(v.clamp(0.0, 1.0)));
                         })
                     });
                     let scale_lane = initial_scale.map(|s0| {
@@ -790,18 +797,18 @@ pub(crate) fn AnimatedChartPath(
                     });
                     el.attr("d", &t.d);
                     if use_scale_box {
-                        svg.style_to("transform-box", "fill-box");
-                        svg.style_to("transform-origin", "50% 50%");
+                        set_svg_prop(&svg, "transform-box", "fill-box");
+                        set_svg_prop(&svg, "transform-origin", "50% 50%");
                     }
                     if timing.quiet {
                         if animate_path_length {
                             el.attr("stroke-dasharray", "1 1");
                         }
                         if track_opacity {
-                            svg.style_to("opacity", &format_coord(t.opacity));
+                            set_svg_prop(&svg, "opacity", &format_coord(t.opacity));
                         }
                         if use_scale_box {
-                            svg.style_to("transform", "");
+                            set_svg_prop(&svg, "transform", "");
                         }
                     } else {
                         if let Some(lane) = path_len.as_ref() {
@@ -814,16 +821,16 @@ pub(crate) fn AnimatedChartPath(
                         if let Some(op0) = initial_opacity
                             && let Some(lane) = op_lane.as_ref()
                         {
-                            svg.style_to("opacity", &format_coord(op0.clamp(0.0, 1.0)));
+                            set_svg_prop(&svg, "opacity", &format_coord(op0.clamp(0.0, 1.0)));
                             lane.to(t.opacity, timing.transition.native(), || {});
                         } else if track_opacity {
-                            svg.style_to("opacity", &format_coord(t.opacity));
+                            set_svg_prop(&svg, "opacity", &format_coord(t.opacity));
                         }
                         if let (Some(s0), Some(lane)) = (initial_scale, scale_lane.as_ref()) {
                             set_scale_transform(&svg, s0);
                             let svg_done = svg.clone();
                             lane.to(1.0, timing.transition, move || {
-                                svg_done.style_to("transform", "");
+                                set_svg_prop(&svg_done, "transform", "");
                             });
                         }
                     }
@@ -960,7 +967,7 @@ pub(crate) fn AnimatedChartCircle(
                     state.opacity.jump(1.0);
                     if let Some(scale) = &state.scale {
                         scale.jump(1.0);
-                        state.svg.style_to("transform", "");
+                        set_svg_prop(&state.svg, "transform", "");
                     }
                 } else {
                     if (state.last.cx - tcx).abs() > f64::EPSILON {
@@ -1014,7 +1021,7 @@ pub(crate) fn AnimatedChartCircle(
                     let op_lane = {
                         let svg = svg.clone();
                         LiveLane::new(start_op, move |v| {
-                            svg.style_to("opacity", &format_coord(v.clamp(0.0, 1.0)));
+                            set_svg_prop(&svg, "opacity", &format_coord(v.clamp(0.0, 1.0)));
                         })
                     };
                     let scale_lane = initial_scale.map(|s0| {
@@ -1027,13 +1034,13 @@ pub(crate) fn AnimatedChartCircle(
                     el.attr("cy", &format_coord(t.cy));
                     el.attr("r", &format_coord(start_r));
                     if use_scale_box {
-                        svg.style_to("transform-box", "fill-box");
-                        svg.style_to("transform-origin", "50% 50%");
+                        set_svg_prop(&svg, "transform-box", "fill-box");
+                        set_svg_prop(&svg, "transform-origin", "50% 50%");
                     }
-                    svg.style_to("opacity", &format_coord(start_op));
+                    set_svg_prop(&svg, "opacity", &format_coord(start_op));
                     if timing.quiet {
                         if use_scale_box {
-                            svg.style_to("transform", "");
+                            set_svg_prop(&svg, "transform", "");
                         }
                     } else {
                         op_lane.to(1.0, timing.transition.native(), || {});
@@ -1044,7 +1051,7 @@ pub(crate) fn AnimatedChartCircle(
                             set_scale_transform(&svg, s0);
                             let svg_done = svg.clone();
                             lane.to(1.0, timing.transition, move || {
-                                svg_done.style_to("transform", "");
+                                set_svg_prop(&svg_done, "transform", "");
                             });
                         }
                     }
@@ -1205,13 +1212,13 @@ pub(crate) fn AnimatedChartLine(x1: f64, x2: f64, y1: f64, y2: f64) -> Element {
                     let op_lane = {
                         let svg = svg.clone();
                         LiveLane::new(if timing.quiet { 1.0 } else { 0.0 }, move |v| {
-                            svg.style_to("opacity", &format_coord(v.clamp(0.0, 1.0)));
+                            set_svg_prop(&svg, "opacity", &format_coord(v.clamp(0.0, 1.0)));
                         })
                     };
                     if timing.quiet {
-                        svg.style_to("opacity", "1");
+                        set_svg_prop(&svg, "opacity", "1");
                     } else {
-                        svg.style_to("opacity", "0");
+                        set_svg_prop(&svg, "opacity", "0");
                         op_lane.to(1.0, timing.transition.native(), || {});
                     }
                     state_cell.set(Some(LineState {

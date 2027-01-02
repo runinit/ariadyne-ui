@@ -1657,7 +1657,9 @@ fn inline_prop(style: &CssStyleDeclaration, property: &str) -> String {
     style.get_property_value(property).unwrap_or_default()
 }
 
-pub(super) fn set_style_prop(style: &CssStyleDeclaration, property: &str, value: &str) {
+#[doc(hidden)]
+#[allow(missing_docs)]
+pub fn set_style_prop(style: &CssStyleDeclaration, property: &str, value: &str) {
     let _ = if value.is_empty() {
         style.remove_property(property).map(|_| ())
     } else {

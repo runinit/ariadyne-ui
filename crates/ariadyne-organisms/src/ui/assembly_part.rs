@@ -1067,7 +1067,7 @@ impl PartMotion {
         }
         self.last_transform.clear();
         self.last_transform.push_str(value);
-        self.node.style_to("transform", value);
+        dom::set_style_prop(&self.node.style(), "transform", value);
     }
 
     fn set_rotate_override(&mut self, value: &str) {
@@ -1076,7 +1076,7 @@ impl PartMotion {
         }
         self.last_rotate_override.clear();
         self.last_rotate_override.push_str(value);
-        self.node.style_to("rotate", value);
+        dom::set_style_prop(&self.node.style(), "rotate", value);
     }
 
     fn set_rotation_var(&mut self, degrees: f64) {
@@ -1088,7 +1088,7 @@ impl PartMotion {
         }
         self.last_rotation_var.clear();
         self.last_rotation_var.push_str(&self.num_buf);
-        self.node.style_to("--assembly-rotation", &self.num_buf);
+        dom::set_style_prop(&self.node.style(), "--assembly-rotation", &self.num_buf);
     }
 
     fn apply_gpu_transform(&mut self, current: AssemblyRect, now: f64) {
@@ -1106,7 +1106,7 @@ impl PartMotion {
             self.last_transform.clear();
             self.last_transform.push_str(&self.transform_buf);
             self.cleared_transform_at = None;
-            self.node.style_to("transform", &self.transform_buf);
+            dom::set_style_prop(&self.node.style(), "transform", &self.transform_buf);
         }
     }
 
