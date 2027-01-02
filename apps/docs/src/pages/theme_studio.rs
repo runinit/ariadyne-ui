@@ -1056,7 +1056,7 @@ pub(crate) fn ThemeStudio() -> Element {
                                                         "Load current JSON into editor"
                                                     }
                                                     CopyButton {
-                                                        code: json_export.clone(),
+                                                        code: json_export,
                                                         variant: ButtonVariant::Outline,
                                                         size: ButtonSize::Sm,
                                                         "Copy JSON"
