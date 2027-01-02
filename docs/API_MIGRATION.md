@@ -280,7 +280,7 @@ The new `ariadyne_ui::blocks` module provides reusable workflow presets (`login`
 Following [ADR-003](adr/ADR-003-drop-dioxus-primitives-and-upstream-parity-tooling.md), `ariadyne-ui` has **zero external Git dependencies**: `dioxus-primitives` has been dropped completely and replaced with internal workspace primitives (`ariadyne-attributes`, `attributes::merge`, `controlled::use_controlled`, and a native `CheckboxState`).
 
 - **`CheckboxState` compatibility:** `ariadyne_ui::ui::CheckboxState` keeps the exact same path, variants (`Checked`, `Indeterminate`, `Unchecked`), `From<CheckboxState> for bool`, and `Not` implementations, plus additive `Default`, `Eq`, and `Hash` derives. Both `primitives` and `overlays` re-export the same nominal type.
-- **Crates.io readiness:** `publish = false` remains set intentionally in [the workspace manifest](../Cargo.toml) pending the explicit release decision (which will publish all **10** workspace crates under [ADR-002](adr/ADR-002-internal-tier-subcrates.md) + [ADR-003](adr/ADR-003-drop-dioxus-primitives-and-upstream-parity-tooling.md) + opt-in `ariadyne-grid` in topological order: `ariadyne-attributes` → `ariadyne-foundation` → `ariadyne-primitives` → `ariadyne-organisms` → `ariadyne-overlays` → `ariadyne-effects` → `ariadyne-charts` → `ariadyne-webgl` → `ariadyne-grid` → `ariadyne-ui`, with explicit versions on internal workspace dependencies). Consumers currently install `ariadyne-ui` via Git.
+- **Crates.io readiness:** `publish = false` remains set intentionally in [the workspace manifest](../Cargo.toml) pending the explicit crates.io release decision (which will publish all **11** workspace crates under [ADR-002](adr/ADR-002-internal-tier-subcrates.md) + [ADR-003](adr/ADR-003-drop-dioxus-primitives-and-upstream-parity-tooling.md) + opt-in `ariadyne-grid` + opt-in `ariadyne-workflow-editor` in topological order: `ariadyne-attributes` → `ariadyne-foundation` → `ariadyne-primitives` → `ariadyne-organisms` → `ariadyne-overlays` → `ariadyne-effects` → `ariadyne-charts` → `ariadyne-webgl` → `ariadyne-grid` → `ariadyne-workflow-editor` → `ariadyne-ui`, with explicit versions on internal workspace dependencies). Consumers can pin the `v0.2.0` Git tag or a commit revision.
 
 ### Phase 11D Compatibility & Distribution Matrix
 
@@ -292,21 +292,21 @@ Verified on `f5e59089` (`main`, post-[ADR-003](adr/ADR-003-drop-dioxus-primitive
 | Dioxus pin policy | Exact pins `dioxus = "=0.7.10"`, `dioxus-ssr = "=0.7.10"`, `dioxus-rsx = "=0.7.10"`. Empirical probe against `dioxus = "0.7.12"` failed resolution because crates.io's `0.7.x` line for `dioxus`, `dioxus-rsx`, `dioxus-web`, and `dioxus-ssr` tops out at `0.7.10` (next published versions are `0.8.0-alpha.*`; only `dioxus-asset-resolver` and `dx` CLI shipped `0.7.12`). |
 | Dioxus CLI | Tested with `dx 0.7.12` (emits a version mismatch warning against `dioxus 0.7.10` but builds cleanly). |
 | Targets | `wasm32-unknown-unknown` (web SPA) and native SSR (`dioxus-ssr = "=0.7.10"`). |
-| Cargo features | `primitives`, `organisms`, `core`, `overlays`, `charts`, `effects`, `webgl`, `full` (default), opt-in `grid` (`crates/ariadyne-grid`, excluded from `primitives`/`core`/`full`), opt-in `embedded-styles`, `morph-metrics`. |
+| Cargo features | `primitives`, `organisms`, `core`, `overlays`, `charts`, `effects`, `webgl`, `full` (default), opt-in `grid` (`crates/ariadyne-grid`) and `workflow-editor` (`crates/ariadyne-workflow-editor`) excluded from `primitives`/`core`/`full`, opt-in `embedded-styles`, `morph-metrics`. |
 | Clean Git installs | Verified outside workspace without path patches for `primitives`, `overlays`, `embedded-styles` (`consumer_11a.test.mjs`, `4/4` non-embedded + `4/4` embedded, `0` skips), and default-features `full` without a copied `Cargo.lock` (`173/173` crates compiled, fonts + `ariadyne.css` copied, `0` `focus-trap.js`). |
 | `manganis` path length | Longest asset path under `~/.cargo/git/checkouts/ariadyne-ui-*/f5e5908/crates/ariadyne-ui/assets/` is **136 bytes** (`bricolage-grotesque-variable.woff2`), well below the 256-byte `ConstStr` limit. |
 | Missing-feature diagnostic | Importing `ariadyne_ui::ui::Dialog` with `--no-default-features --features primitives` yields `error[E0432]: unresolved import ariadyne_ui::ui::Dialog`. |
 | Verified upgrade path | Pinned consumer upgraded `1b2f5f60 → f5e59089` via `rev` bump + `cargo update`: removed `dioxus-primitives`, `dioxus-attributes`, `dioxus-sdk-time`, `palette*`, `phf*`, `tracing-*`, and related transitive crates from `Cargo.lock`, resolved `ariadyne-attributes v0.1.0`, rebuilt with `0` `focus-trap.js`, and passed Playwright tab ID / `force_mount` draft / `ThemeScope` / nested overlay Escape & focus-restore checks. |
-| Publishing / tag status | `publish = false` retained; existing `v0.1.0` tag (`6cf8ec5`) predates `theme`, `surface`, `blocks`, and the 9-crate split. Create a new tag explicitly once ready to cut a release. |
+| Publishing / tag status | `publish = false` retained; Git tag `v0.2.0` supersedes the legacy `v0.1.0` tag (`6cf8ec5`) across the 11-crate workspace. Crates.io publication and Tier 2 manual a11y sign-off remain deferred past `v0.2.0`. |
 
 ### Release Checklist
 
 - [x] `just check` passes (formatting, native & wasm32 Clippy with `-D warnings`, unit & integration tests, rustdoc, generated CSS/token checks)
-- [x] `just check-features` passes across all 8 Cargo feature tiers (including opt-in `grid`) on native and `wasm32-unknown-unknown`
+- [x] `just check-features` passes across all 9 Cargo feature tiers (including opt-in `grid` and `workflow-editor`) on native and `wasm32-unknown-unknown`
 - [x] `just doc` builds with zero warnings across `--all-features`
-- [x] `just check-snippets` passes (`doc_snippets` across `primitives`, `core`, `overlays`, `charts`, `grid`, `full`, plus displayed Code tab snippets)
+- [x] `just check-snippets` passes (`doc_snippets` across `primitives`, `core`, `overlays`, `charts`, `grid`, `workflow-editor`, `full`, plus displayed Code tab snippets)
 - [x] Minimal-consumer Wasm payload (`primitives` / `core`) verified free of unconditional theme/icon tables and `dioxus-primitives` (`just wasm-budget --json`)
 - [x] External Dioxus consumer clean Git install (`primitives`, `overlays`, `embedded-styles`, `full`) and `1b2f5f60 → f5e59089` upgrade verified
 - [x] Attribution and license notices verified in [LICENSE](../LICENSE), [NOTICES.txt](../NOTICES.txt), and bundled font OFL files
 - [x] `just verify` passed locally (10/10 stages, 0 skips: `-Oz` release docs, gallery, hydration, and Pages-path smoke with `wasm-opt version 134`)
-- [ ] Final release tag and `publish = true` decision (10 workspace crates in topological order)
+- [ ] `publish = true` crates.io decision and Tier 2 manual screen-reader sign-off (11 workspace crates in topological order; Git `v0.2.0` tagged with `publish = false`)

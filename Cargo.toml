@@ -10,6 +10,7 @@ members = [
     "crates/ariadyne-charts",
     "crates/ariadyne-grid",
     "crates/ariadyne-webgl",
+    "crates/ariadyne-workflow-editor",
     "crates/ariadyne-ui",
     "apps/gallery",
     "apps/docs",
@@ -17,7 +18,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.98"
 license = "MIT"
@@ -33,6 +34,7 @@ ariadyne-effects = { path = "crates/ariadyne-effects" }
 ariadyne-charts = { path = "crates/ariadyne-charts" }
 ariadyne-grid = { path = "crates/ariadyne-grid" }
 ariadyne-webgl = { path = "crates/ariadyne-webgl" }
+ariadyne-workflow-editor = { path = "crates/ariadyne-workflow-editor" }
 ariadyne-ui = { path = "crates/ariadyne-ui" }
 dioxus = { version = "=0.7.10", default-features = false }
 dioxus-ssr = "=0.7.10"

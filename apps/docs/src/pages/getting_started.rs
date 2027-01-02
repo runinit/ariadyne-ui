@@ -180,17 +180,23 @@ pub(crate) fn GettingStarted() -> Element {
                         }
                         CodePanel { label: "Cargo.toml", code: CARGO_TOML }
                         p {
-                            "Track "
+                            "Pin "
+                            code { "tag = \"v0.2.0\"" }
+                            " (or track "
                             code { "branch = \"main\"" }
-                            " (or a pinned commit "
+                            " / a commit "
                             code { "rev" }
                             ") for "
                             code { "ariadyne_ui::theme" }
                             ", "
                             code { "ariadyne_ui::surface" }
-                            ", and "
+                            ", "
                             code { "ariadyne_ui::blocks" }
-                            "; the "
+                            ", and opt-in "
+                            code { "grid" }
+                            " / "
+                            code { "workflow-editor" }
+                            " crates; the legacy "
                             code { "v0.1.0" }
                             " tag ("
                             code { "6cf8ec5" }
