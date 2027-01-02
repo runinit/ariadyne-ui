@@ -8,8 +8,8 @@ use crate::{
     surface::SurfaceStyle,
     ui::{
         Alert, AlertActions, AlertBody, AlertDescription, AlertIcon, AlertTitle, AlertVariant,
-        Button, ButtonSize, ButtonType, ButtonVariant, Card, CardContent, CardDescription,
-        CardHeader, CardTitle, Field, FieldLabel, Icon, IconSize, Input, icons,
+        AnimatedIcon, Button, ButtonSize, ButtonType, ButtonVariant, Card, CardContent,
+        CardDescription, CardHeader, CardTitle, Field, FieldLabel, Icon, IconSize, Input, icons,
     },
 };
 use dioxus::prelude::*;
@@ -276,7 +276,7 @@ pub fn PasswordField(
                 aria_pressed: pressed,
                 aria_label: toggle_label,
                 onclick: move |_| revealed.toggle(),
-                Icon { icon: reveal_icon, size: IconSize::Sm }
+                AnimatedIcon { icon: reveal_icon, size: IconSize::Sm, "aria-hidden": "true" }
             }
         }
     }
@@ -548,8 +548,10 @@ pub fn LoginBlock(
                                                             let target_id_click = target_id.clone();
                                                             rsx! {
                                                                 li { key: "{target_id}",
-                                                                    button {
-                                                                        r#type: "button",
+                                                                    Button {
+                                                                        r#type: ButtonType::Button,
+                                                                        variant: ButtonVariant::Ghost,
+                                                                        size: ButtonSize::Sm,
                                                                         class: "v-block-error-link",
                                                                         onclick: move |_| super::focus_element_by_id(&target_id_click, false),
                                                                         "{message}"

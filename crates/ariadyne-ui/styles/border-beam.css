@@ -1,0 +1,11 @@
+/* State, dark-mode, and motion-off rules for BorderBeam. */
+:root[data-mode="dark"] .v-border-beam > [data-part="beam"] rect:last-child {
+  stroke: var(--v-pink-deep);
+}
+[data-flow="off"] .v-border-beam > [data-part="beam"],
+:root.-doc-hidden .v-border-beam > [data-part="beam"] rect {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .v-border-beam > [data-part="beam"] { display: none; }
+}

@@ -1,10 +1,38 @@
 //! A five-star, single-choice rating.
 
-use super::{Direction, Icon, RadioGroup, RadioGroupItem, icons};
+use super::{AnimatedIcon, Direction, Icon, IconMotion, RadioGroup, RadioGroupItem, icons};
 use crate::attributes::attributes;
-use crate::{attributes::merge, motion::use_behaviour};
+use crate::{
+    attributes::merge,
+    motion::{MorphCategory, use_behaviour, use_flow_press, use_morph},
+};
 use dioxus::prelude::*;
 use web_sys::HtmlElement;
+
+#[component]
+fn RatingStarItem(index: u8, filled: bool, aria_label: String) -> Element {
+    let morph = use_morph(MorphCategory::Controls);
+    let press = use_flow_press();
+    let item_attrs = attributes!(button {
+        onmounted: move |event: MountedEvent| {
+            morph.call(event.clone());
+            press.call(event);
+        },
+    });
+    rsx! {
+        RadioGroupItem {
+            value: index.to_string(),
+            class: "v-rating__item",
+            aria_label,
+            attributes: item_attrs,
+            AnimatedIcon {
+                icon: icons::STAR,
+                preset: IconMotion::Pulse,
+                "data-filled": filled.then_some("true"),
+            }
+        }
+    }
+}
 
 /// Selects or displays a rating from one to five stars. Zero means no selection.
 /// Values above five display as five. A named editable rating submits through
@@ -87,6 +115,8 @@ pub fn Rating(
             } else {
                 RadioGroup {
                     class: "v-rating__group",
+                    "data-flow": "",
+                    "data-flow-group": "",
                     aria_label: label,
                     aria_disabled: disabled().then_some("true"),
                     disabled,
@@ -99,12 +129,11 @@ pub fn Rating(
                         set_current.call(next.and_then(|s| s.parse::<u8>().ok()).unwrap_or(0).min(5));
                     },
                     for index in 1..=5u8 {
-                        RadioGroupItem {
+                        RatingStarItem {
                             key: "{index}",
-                            value: index.to_string(),
-                            class: "v-rating__item",
+                            index,
+                            filled: index <= selected,
                             aria_label: if index == 1 { "1 star".to_string() } else { format!("{index} stars") },
-                            {star(index)}
                         }
                     }
                 }

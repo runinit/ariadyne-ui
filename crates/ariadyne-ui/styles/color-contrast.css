@@ -1,0 +1,11 @@
+/* State and dark-mode polish for ColorContrast. */
+.v-color-contrast {
+  border: 1px solid color-mix(in srgb, var(--v-border) 60%, transparent);
+}
+:root[data-mode="dark"] .v-color-contrast {
+  background: var(--v-beige-2);
+  color: var(--v-text);
+}
+@media (forced-colors: active) {
+  .v-color-contrast { border-color: CanvasText; }
+}

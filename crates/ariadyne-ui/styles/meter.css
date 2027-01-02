@@ -1,0 +1,10 @@
+/* State, dark-mode, and forced-colors rules for Meter. */
+:root[data-mode="dark"] .v-meter__control {
+  background: var(--v-beige-2);
+  border-color: var(--v-edge);
+}
+:root[data-mode="dark"] .v-meter__control::-webkit-meter-optimum-value { background: var(--v-olive); }
+:root[data-mode="dark"] .v-meter__control::-moz-meter-bar { background: var(--v-olive); }
+@media (forced-colors: active) {
+  .v-meter__control { border-color: CanvasText; }
+}

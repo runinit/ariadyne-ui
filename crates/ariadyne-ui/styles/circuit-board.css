@@ -1,0 +1,13 @@
+/* State, dark-mode, and motion-off rules for CircuitBoard. */
+:root[data-mode="dark"] .v-circuit-board {
+  background-color: var(--v-canvas);
+  border-color: var(--v-border);
+}
+[data-flow="off"] .v-circuit-board [data-part="pulse"],
+:root.-doc-hidden .v-circuit-board [data-part="pulse"] {
+  animation: none;
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .v-circuit-board [data-part="pulse"] { animation: none; opacity: 0; }
+}

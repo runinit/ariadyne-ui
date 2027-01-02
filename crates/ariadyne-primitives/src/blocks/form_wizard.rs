@@ -4,13 +4,29 @@
 use crate::attributes::attributes;
 use crate::{
     attributes::merge,
+    motion::{FlowKind, FlowOptions, MorphCategory, use_flow_group, use_morph},
     surface::SurfaceStyle,
     ui::{
-        Alert, AlertBody, AlertDescription, AlertTitle, AlertVariant, Button, ButtonType,
-        ButtonVariant, Progress, ProgressSize,
+        Alert, AlertBody, AlertDescription, AlertTitle, AlertVariant, Button, ButtonSize,
+        ButtonType, ButtonVariant, Progress, ProgressSize,
     },
 };
 use dioxus::prelude::*;
+
+#[component]
+fn StepPill(idx: usize, label: String, current: bool, complete: bool) -> Element {
+    let morph = use_morph(MorphCategory::Pills);
+    rsx! {
+        li {
+            class: "v-block-step-pill",
+            aria_current: current.then_some("step"),
+            "data-complete": complete.then_some("true"),
+            onmounted: move |event: MountedEvent| morph.call(event),
+            span { class: "v-block-tabular", "{idx + 1}." }
+            span { "{label}" }
+        }
+    }
+}
 
 /// Metadata for a single step in a [`FormWizardShell`] or [`StepIndicator`].
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -128,6 +144,11 @@ pub fn StepIndicator(
     nav_test_id: Option<String>,
     #[props(extends = GlobalAttributes, extends = nav)] attributes: Vec<Attribute>,
 ) -> Element {
+    let flow = use_flow_group(FlowOptions {
+        kind: Some(FlowKind::Pill),
+        items: Some(".v-block-step-pill"),
+        active: Some(r#"[aria-current="step"]"#),
+    });
     let progress = wizard_step_progress(current_step, steps.len(), completed);
 
     let base = attributes!(nav {
@@ -137,15 +158,17 @@ pub fn StepIndicator(
     let merged = merge(vec![base, attributes]);
     rsx! {
         nav { ..merged,
-            ol { class: "v-block-stepper",
+            ol {
+                class: "v-block-stepper",
+                "data-flow-group": "",
+                onmounted: move |event: MountedEvent| flow.call(event),
                 for (idx, step) in steps.iter().enumerate() {
-                    li {
+                    StepPill {
                         key: "{idx}",
-                        class: "v-block-step-pill",
-                        aria_current: (idx == current_step).then_some("step"),
-                        "data-complete": (idx < current_step || completed).then_some("true"),
-                        span { class: "v-block-tabular", "{idx + 1}." }
-                        span { "{step.label}" }
+                        idx,
+                        label: step.label.clone(),
+                        current: idx == current_step,
+                        complete: idx < current_step || completed,
                     }
                 }
             }
@@ -207,8 +230,10 @@ pub fn FormErrorSummary(
                                 let target_id = err.field_id.clone();
                                 rsx! {
                                     li { key: "{err.field_id}",
-                                        button {
-                                            r#type: "button",
+                                        Button {
+                                            r#type: ButtonType::Button,
+                                            variant: ButtonVariant::Ghost,
+                                            size: ButtonSize::Sm,
                                             class: "v-block-error-link",
                                             onclick: move |_| super::focus_element_by_id(&target_id, true),
                                             "{err.label}: {err.message}"

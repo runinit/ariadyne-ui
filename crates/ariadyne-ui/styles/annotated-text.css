@@ -1,0 +1,10 @@
+/* State and dark-mode accent polish for AnnotatedText. */
+:root[data-mode="dark"] .v-annotated-text {
+  --pen: var(--v-accent-ink);
+}
+.v-annotated-text[data-variant="circle"]:hover {
+  background: var(--v-pink-soft);
+}
+@media (forced-colors: active) {
+  .v-annotated-text[data-variant="circle"]:hover { background: none; }
+}

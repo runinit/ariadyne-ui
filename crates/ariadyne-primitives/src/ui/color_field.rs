@@ -2,7 +2,11 @@
 
 use super::{ColorSwatch, Input};
 use crate::attributes::attributes;
-use crate::{attributes::merge, motion::use_behaviour, theme::Rgb};
+use crate::{
+    attributes::merge,
+    motion::{MorphCategory, use_behaviour, use_morph},
+    theme::Rgb,
+};
 use dioxus::{core::AttributeValue, prelude::*};
 use wasm_bindgen::JsCast;
 use web_sys::{HtmlElement, HtmlInputElement};
@@ -65,6 +69,7 @@ pub fn ColorField(
         }
     });
     crate::form::use_form_reset(input_el.into(), form_id, on_reset);
+    let preview_morph = use_morph(MorphCategory::Controls);
     let draft = current.read();
     let preview = Rgb::parse_hex(&draft).ok();
     let invalid = preview.is_none() && (required || !draft.is_empty());
@@ -84,7 +89,10 @@ pub fn ColorField(
         onmounted: move |event| mount.call(event),
     });
     rsx! {
-        label { class: "v-color-field", "data-slot": "color-field",
+        label {
+            class: "v-color-field",
+            "data-slot": "color-field",
+            "data-invalid": invalid.then_some("true"),
             span { "{label}" }
             span { class: "v-color-field__row",
                 Input {
@@ -94,7 +102,9 @@ pub fn ColorField(
                     oninput: move |event: FormEvent| set_current.call(event.value()),
                     attributes: merge(vec![base, attributes]),
                 }
-                span { class: "v-color-field__preview",
+                span {
+                    class: "v-color-field__preview",
+                    onmounted: move |event: MountedEvent| preview_morph.call(event),
                     if let Some(color) = preview {
                         ColorSwatch { color, aria_hidden: "true" }
                     }

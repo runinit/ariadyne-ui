@@ -1,4 +1,29 @@
-/* deviates: Keep keyboard focus visible when forced colors remove the input shadow. */
+/* deviates: Keep keyboard focus visible when forced colors remove the input shadow and add invalid/preview state polish. */
+.v-color-field__preview {
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--v-border);
+  background: var(--v-beige-2);
+  transition: border-color var(--t-micro) var(--enter), background-color var(--t-micro) var(--enter);
+}
+.v-color-field:focus-within .v-color-field__preview {
+  border-color: var(--v-edge);
+}
+.v-color-field[data-invalid="true"] .v-color-field__hint {
+  color: var(--v-danger-ink);
+}
+.v-color-field[data-invalid="true"] .v-color-field__preview {
+  border-color: var(--v-danger);
+  background: var(--v-danger-soft);
+}
+:root[data-mode="dark"] .v-color-field__preview {
+  border-color: var(--v-border);
+  background: var(--v-beige-2);
+}
+@media (prefers-reduced-motion: reduce) {
+  .v-color-field__preview { transition: none; }
+}
 @media (forced-colors: active) {
   .v-color-field [data-slot="input"] { border: 1px solid CanvasText; }
   .v-color-field [data-slot="input"]:focus-visible { outline: 2px solid Highlight; }

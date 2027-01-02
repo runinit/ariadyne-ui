@@ -1,10 +1,13 @@
 //! Named criteria that the caller can remove independently of list selection.
 
-use super::{Button, ButtonShape, ButtonSize, ButtonVariant, Icon, IconSize, icons};
+use super::{AnimatedIcon, Button, ButtonShape, ButtonSize, ButtonVariant, IconSize, icons};
 use crate::attributes::attributes;
 use crate::{
     attributes::merge,
-    motion::{BROWSER, capture_active_element, focusable_descendants, use_live_behaviour},
+    motion::{
+        BROWSER, capture_active_element, focusable_descendants, use_choreography,
+        use_live_behaviour,
+    },
 };
 use dioxus::prelude::*;
 use std::collections::HashSet;
@@ -58,6 +61,7 @@ pub fn AppliedFilters(
     disabled: ReadSignal<bool>,
     #[props(extends = GlobalAttributes, extends = ul)] attributes: Vec<Attribute>,
 ) -> Element {
+    let choreography = use_choreography();
     let filters = use_memo(move || {
         let mut seen = HashSet::new();
         let items = items.read();
@@ -130,9 +134,11 @@ pub fn AppliedFilters(
     let filters = filters.read();
     let locked = disabled();
     let clear = on_clear.is_some() && filters.iter().filter(|f| !f.disabled).nth(1).is_some();
+    let quiet = choreography().quiet;
     let base = attributes!(ul {
         class: "v-applied-filters",
         "data-slot": "applied-filters",
+        "data-motion-quiet": quiet.then_some("true"),
         aria_label: label,
         role: "list",
         hidden: filters.is_empty(),
@@ -170,7 +176,7 @@ pub fn AppliedFilters(
                                 variant: ButtonVariant::Outline,
                                 onclick: move |_| request.call(Some(id.clone())),
                                 span { "{label}" }
-                                Icon { icon: icons::X, size: IconSize::Sm, feedback: false, aria_hidden: "true" }
+                                AnimatedIcon { icon: icons::X, size: IconSize::Sm, "aria-hidden": "true" }
                             }
                         }
                     }

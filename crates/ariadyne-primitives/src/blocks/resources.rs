@@ -5,7 +5,8 @@ use crate::attributes::attributes;
 use crate::{
     attributes::merge,
     ui::{
-        Button, ButtonSize, ButtonVariant, Card, CardTitle, Meter, SearchHighlight, matches_search,
+        AnimatedIcon, Button, ButtonSize, ButtonVariant, Card, CardTitle, IconSize, Meter,
+        SearchHighlight, icons, matches_search,
     },
 };
 use dioxus::prelude::*;
@@ -124,7 +125,7 @@ pub fn RecordsWorkspace(
                                             aria_current: current.then_some("true"),
                                             onclick: move |_| on_select.call(id.clone()),
                                             SearchHighlight { text: record.label.clone(), query }
-                                            if current { span { aria_hidden: "true", "✓" } }
+                                            if current { AnimatedIcon { icon: icons::CHECK, size: IconSize::Sm, "aria-hidden": "true" } }
                                         }
                                     }
                                 }

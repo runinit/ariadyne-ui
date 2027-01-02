@@ -2,9 +2,39 @@
 
 use super::{ColorSwatch, Direction, RadioGroup, RadioGroupItem};
 use crate::attributes::attributes;
-use crate::{Controlled, attributes::merge, theme::Rgb};
+use crate::{
+    Controlled,
+    attributes::merge,
+    motion::{MorphCategory, use_flow_press, use_morph},
+    theme::Rgb,
+};
 use dioxus::prelude::*;
 use std::collections::HashSet;
+
+#[component]
+fn SwatchPickerItem(item: SwatchOption, selected: Option<bool>) -> Element {
+    // Re-run child RadioGroupItem in the same render frame when controlled selection changes.
+    let _ = selected;
+    let morph = use_morph(MorphCategory::Controls);
+    let press = use_flow_press();
+    let item_attrs = attributes!(button {
+        onmounted: move |event: MountedEvent| {
+            morph.call(event.clone());
+            press.call(event);
+        },
+    });
+    rsx! {
+        RadioGroupItem {
+            class: "v-color-swatch-picker__item",
+            value: item.color.to_hex(),
+            disabled: item.disabled,
+            aria_label: item.label.clone(),
+            attributes: item_attrs,
+            ColorSwatch { color: item.color, aria_hidden: "true" }
+            span { "{item.label}" }
+        }
+    }
+}
 
 /// One named choice in a [`ColorSwatchPicker`].
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -71,6 +101,10 @@ pub fn ColorSwatchPicker(
         "data-slot": "color-swatch-picker",
         "data-disabled": disabled().then_some("true"),
     });
+    let controlled_hex = match &group_value {
+        Controlled::Value(hex) => Some(hex.clone()),
+        Controlled::Uncontrolled | Controlled::Signal(_) => None,
+    };
     let choices = use_memo(move || {
         let mut seen = HashSet::new();
         let mut choices = options();
@@ -87,6 +121,8 @@ pub fn ColorSwatchPicker(
             span { "{label}" }
             RadioGroup {
                 class: "v-color-swatch-picker__group",
+                "data-flow": "",
+                "data-flow-group": "",
                 aria_label: label,
                 aria_disabled: disabled().then_some("true"),
                 disabled,
@@ -105,14 +141,10 @@ pub fn ColorSwatchPicker(
                     }
                 },
                 for item in choices.read().iter() {
-                    RadioGroupItem {
+                    SwatchPickerItem {
                         key: "{item.color}",
-                        class: "v-color-swatch-picker__item",
-                        value: item.color.to_hex(),
-                        disabled: item.disabled,
-                        aria_label: item.label.clone(),
-                        ColorSwatch { color: item.color, aria_hidden: "true" }
-                        span { "{item.label}" }
+                        item: item.clone(),
+                        selected: controlled_hex.as_ref().map(|hex| hex.as_deref() == Some(item.color.to_hex().as_str())),
                     }
                 }
             }

@@ -1,0 +1,35 @@
+/* deviates: Original ARIADYNE applied-filters chip state and reduced-motion polish. */
+.v-applied-filters .v-btn[data-part="remove"] {
+  background: var(--v-paper);
+  color: var(--v-text);
+  transition: background-color var(--t-micro) var(--enter), border-color var(--t-micro) var(--enter), color var(--t-micro) var(--enter);
+}
+.v-applied-filters .v-btn[data-part="remove"]:hover:not(:disabled) {
+  background: var(--v-beige-2);
+}
+.v-applied-filters .v-btn[data-part="remove"]:focus-visible,
+.v-applied-filters .v-btn[data-part="clear-all"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.v-applied-filters .v-btn[data-part="remove"]:disabled {
+  background: var(--v-disabled-face);
+  color: var(--v-disabled-ink);
+}
+:root[data-mode="dark"] .v-applied-filters .v-btn[data-part="remove"] {
+  background: var(--v-beige-2);
+  color: var(--v-text);
+}
+:root[data-mode="dark"] .v-applied-filters .v-btn[data-part="remove"]:hover:not(:disabled) {
+  background: var(--v-beige);
+}
+.v-applied-filters[data-motion-quiet="true"] .v-btn[data-part="remove"] {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .v-applied-filters .v-btn[data-part="remove"] { transition: none; }
+}
+@media (forced-colors: active) {
+  .v-applied-filters .v-btn[data-part="remove"] { border: 1px solid CanvasText; }
+  .v-applied-filters .v-btn:focus-visible { outline-color: Highlight; }
+}

@@ -1,13 +1,16 @@
 //! Page selection and caller-owned actions for records and tables.
 
 use super::{
-    Button, ButtonSize, ButtonVariant, Checkbox, CheckboxState, Direction, resolve_direction,
-    use_direction,
+    AnimatedIcon, Button, ButtonSize, ButtonVariant, Checkbox, CheckboxState, Direction, IconSize,
+    icons, resolve_direction, use_direction,
 };
 use crate::attributes::attributes;
 use crate::{
     attributes::merge,
-    motion::{BROWSER, capture_active_element, focusable_descendants, use_live_behaviour},
+    motion::{
+        BROWSER, MorphCategory, capture_active_element, focusable_descendants, use_choreography,
+        use_live_behaviour, use_morph,
+    },
 };
 use dioxus::prelude::*;
 use std::collections::HashSet;
@@ -592,6 +595,8 @@ pub fn BulkActionBar(
     /// Additional caller controls shown alongside the regular commands.
     children: Option<Element>,
 ) -> Element {
+    let morph = use_morph(MorphCategory::Surfaces);
+    let choreography = use_choreography();
     let (selection, set_selection) =
         crate::controlled::use_controlled_state(selection, default_selection, on_selection_change);
     let bar_id = crate::id::use_instance_id("bulk-action-bar");
@@ -785,11 +790,18 @@ pub fn BulkActionBar(
     } else {
         "active"
     };
+    let quiet = choreography().quiet;
     let base = attributes!(div {
         class: "v-bulk-bar", "data-slot": "bulk-action-bar",
         "data-state": state, "data-scope": summary.scope.as_str(), "data-disabled": is_disabled,
+        "data-motion-quiet": quiet.then_some("true"),
         role: "region", aria_label: label, hidden: !summary.has_selection(),
-        dir: dir.map(Direction::as_str), onmounted: mount, onkeydown: handle_key,
+        dir: dir.map(Direction::as_str),
+        onmounted: move |event: MountedEvent| {
+            morph.call(event.clone());
+            mount.call(event);
+        },
+        onkeydown: handle_key,
     });
     rsx! {
         div { ..merge(vec![base, attributes]),
@@ -851,7 +863,9 @@ pub fn BulkActionBar(
                         }
                         Button {
                             "data-part": "clear", variant: ButtonVariant::Ghost, size: ButtonSize::Lg,
-                            disabled: is_disabled, onclick: move |_| clear.call(()), "Clear selection"
+                            disabled: is_disabled, onclick: move |_| clear.call(()),
+                            AnimatedIcon { icon: icons::X, size: IconSize::Sm, "aria-hidden": "true" }
+                            "Clear selection"
                         }
                         {children}
                     }

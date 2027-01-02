@@ -1,11 +1,30 @@
 /* deviates: original ARIADYNE bulk selection state rules; not in upstream cojeev-ui. */
+.v-bulk-bar {
+  box-shadow: var(--shadow-lift);
+  transition: background-color var(--t-micro) var(--enter), border-color var(--t-micro) var(--enter), box-shadow var(--t-micro) var(--enter);
+}
+
 .v-bulk-bar[data-scope="all-matching"] {
   border-inline-start-color: var(--v-ink);
   background: var(--v-beige-2);
 }
 
+:root[data-mode="dark"] .v-bulk-bar {
+  border-color: var(--v-border);
+  box-shadow: var(--shadow-float);
+}
+
+:root[data-mode="dark"] .v-bulk-bar[data-scope="all-matching"] {
+  border-inline-start-color: var(--v-pink);
+  background: var(--v-beige-2);
+}
+
 .v-bulk-bar[data-state="confirming"] {
   border-inline-start-color: var(--v-danger-ink);
+}
+
+.v-bulk-bar[data-motion-quiet="true"] {
+  transition: none;
 }
 
 [dir="rtl"] .v-bulk-bar {
@@ -17,8 +36,8 @@
 }
 
 .v-check[data-slot="checkbox"].v-bulk-select-all {
-  min-inline-size: 44px;
-  min-block-size: 44px;
+  min-inline-size: var(--hit-min);
+  min-block-size: var(--hit-min);
 }
 
 [data-slot="table-head"] .v-check[data-slot="checkbox"].v-bulk-select-all {
@@ -31,4 +50,12 @@
   [data-slot="table-head"] .v-check[data-slot="checkbox"].v-bulk-select-all {
     min-block-size: var(--hit-min, 44px);
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v-bulk-bar { transition: none; }
+}
+
+@media (forced-colors: active) {
+  .v-bulk-bar { border-color: CanvasText; }
 }
