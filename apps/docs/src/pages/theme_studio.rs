@@ -431,9 +431,11 @@ pub(crate) fn ThemeStudio() -> Element {
                         Grid { columns: Some(2), stack_below: Some(GridStackBelow::Lg), gap: Space::Lg, align: Some(LayoutAlign::Start),
                             // Controls column
                             Card { variant: CardVariant::Panel, size: CardSize::Sm, class: "docs-studio-controls-card",
-                                CardHeader {
-                                    CardTitle { "Palette & presentation" }
-                                    CardDescription { "Incomplete hex drafts stay in the field without altering the active theme." }
+                                CardHeader { class: "docs-studio-card-head",
+                                    Stack { gap: Space::Xs, style: "width:100%",
+                                        CardTitle { "Palette & presentation" }
+                                        CardDescription { "Incomplete hex drafts stay in the field without altering the active theme." }
+                                    }
                                 }
                                 CardContent {
                                     Stack { gap: Space::Md,
@@ -551,7 +553,7 @@ pub(crate) fn ThemeStudio() -> Element {
                                         }
 
                                         // Density & motion
-                                        Grid { min_item_width: "12rem", gap: Space::Sm,
+                                        Stack { gap: Space::Md,
                                             Stack { gap: Space::Xs,
                                                 span { class: "docs-studio-label", "Density" }
                                                 ButtonGroup {
@@ -589,7 +591,7 @@ pub(crate) fn ThemeStudio() -> Element {
                                         }
 
                                         // Surface radius & treatment
-                                        Grid { min_item_width: "12rem", gap: Space::Sm,
+                                        Stack { gap: Space::Md,
                                             Stack { gap: Space::Xs,
                                                 span { class: "docs-studio-label", "Surface radius" }
                                                 ButtonGroup {
@@ -748,9 +750,11 @@ pub(crate) fn ThemeStudio() -> Element {
                                     }
 
                                     Card { variant: CardVariant::Default, size: CardSize::Sm,
-                                        CardHeader {
-                                            CardTitle { "{current_spec.name}" }
-                                            CardDescription { "Buttons, inputs, badges, charts, and portaled dialogs inherit this scope." }
+                                        CardHeader { class: "docs-studio-card-head",
+                                            Stack { gap: Space::Xs, style: "width:100%",
+                                                CardTitle { "{current_spec.name}" }
+                                                CardDescription { "Buttons, inputs, badges, charts, and portaled dialogs inherit this scope." }
+                                            }
                                         }
                                         CardContent {
                                             Stack { gap: Space::Md,
@@ -957,9 +961,11 @@ pub(crate) fn ThemeStudio() -> Element {
                                 Stack { gap: Space::Md,
                                     CodePanel { label: "theme.json".to_string(), code: json_export.clone() }
                                     Card { variant: CardVariant::Cream, size: CardSize::Sm,
-                                        CardHeader {
-                                            CardTitle { "Import portable JSON" }
-                                            CardDescription { "Invalid markup, unsupported versions, bad colours, or failing contrast are rejected without changing the active theme or clearing your draft." }
+                                        CardHeader { class: "docs-studio-card-head",
+                                            Stack { gap: Space::Xs, style: "width:100%",
+                                                CardTitle { "Import portable JSON" }
+                                                CardDescription { "Invalid markup, unsupported versions, bad colours, or failing contrast are rejected without changing the active theme or clearing your draft." }
+                                            }
                                         }
                                         CardContent {
                                             Stack { gap: Space::Sm,

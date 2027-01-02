@@ -24,7 +24,7 @@ use ariadyne_primitives::ui::{
     Collapsible, CollapsibleContent, CollapsibleTrigger, CopyButton, IconSize, Inline, Input,
     InputSize, Kbd, LayoutAlign, LayoutJustify, NativeSelect, NativeSelectOption,
     PatternBackground, PatternBackgroundVariant, Separator, Shape, ShapeName, Space, Stack,
-    Textarea, Toolbar, ToolbarGroup, ToolbarSeparator, ToolbarToggle, icons,
+    Textarea, Toolbar, ToolbarGroup, ToolbarToggle, icons,
 };
 use dioxus::prelude::*;
 use std::collections::HashMap;
@@ -387,6 +387,9 @@ fn WorkflowPortButton(
             "data-compatible": compat_attr,
             "data-pending": (is_out && port.pending).then_some("true"),
             "data-state": "{state}",
+            "data-morph": "stroke",
+            "data-tier": "tile",
+            "data-sw": (is_out && port.pending || port.compatible == Some(true)).then_some("2"),
             aria_pressed: if is_out {
                 Some(if port.pending { "true" } else { "false" })
             } else {
@@ -458,6 +461,9 @@ fn WorkflowNodeCard(
             "data-has-compatible-port": node.has_compatible_port.then_some("true"),
             "data-state": "{node_state}",
             "data-morph": "both",
+            "data-tier": "card",
+            "data-r": "css",
+            "data-sw": node.selected.then_some("2.5"),
             "data-lobes": "{node.lobes}",
             "data-asym": "{node.asym}",
             "data-x": "{node.x}",
@@ -703,7 +709,7 @@ pub fn WorkflowEditor(
     let mut selected_node = use_signal(|| seed_graph.peek().nodes.first().map(|n| n.id.clone()));
     let mut selected_edge = use_signal(|| None::<String>);
     let mut pending_port = use_signal(|| None::<(String, String)>);
-    let mut canvas_pattern = use_signal(|| PatternBackgroundVariant::Contours);
+    let mut canvas_pattern = use_signal(|| PatternBackgroundVariant::Dots);
     let mut inspector_open = use_signal(|| true);
     let mut connect_source = use_signal(|| {
         seed_graph
@@ -1447,7 +1453,6 @@ pub fn WorkflowEditor(
                         }
                     }
                 }
-                ToolbarSeparator {}
                 ToolbarGroup { aria_label: "Edit history",
                     Button {
                         "data-testid": "wf-ed-undo",
@@ -1489,7 +1494,6 @@ pub fn WorkflowEditor(
                         "Reset"
                     }
                 }
-                ToolbarSeparator {}
                 ToolbarGroup { aria_label: "Canvas background and inspector",
                     ButtonGroup {
                         class: "v-workflow__pattern-group",
@@ -1525,7 +1529,6 @@ pub fn WorkflowEditor(
                     }
                 }
                 if show_snapshot_panel {
-                    ToolbarSeparator {}
                     ToolbarGroup { aria_label: "JSON snapshot",
                         Button {
                             "data-testid": "wf-ed-snapshot-export",
@@ -1598,18 +1601,20 @@ pub fn WorkflowEditor(
                     aside { class: "v-inspector v-workflow__inspector", aria_label: "Node inspector and connections",
                         // Inspector card
                         Card { variant: CardVariant::Default, size: CardSize::Sm, class: "v-workflow__panel",
-                            CardHeader {
-                                Inline { justify: Some(LayoutJustify::Between), align: Some(LayoutAlign::Center), gap: Space::Sm,
-                                    CardTitle { "Inspector" }
-                                    if let Some(node) = inspector_node {
-                                        Badge { variant: BadgeVariant::PinkSoft, size: BadgeSize::Sm, "{node.kind.title()}" }
+                            CardHeader { class: "v-workflow__panel-head",
+                                Stack { gap: Space::Xs, style: "width:100%",
+                                    Inline { justify: Some(LayoutJustify::Between), align: Some(LayoutAlign::Center), gap: Space::Sm,
+                                        CardTitle { "Inspector" }
+                                        if let Some(node) = inspector_node {
+                                            Badge { variant: BadgeVariant::PinkSoft, size: BadgeSize::Sm, "{node.kind.title()}" }
+                                        }
                                     }
-                                }
-                                CardDescription {
-                                    if let Some(node) = inspector_node {
-                                        "Editing {node.id} · ({node.x}, {node.y})"
-                                    } else {
-                                        "Select a shaped node to edit its label and description."
+                                    CardDescription {
+                                        if let Some(node) = inspector_node {
+                                            "Editing {node.id} · ({node.x}, {node.y})"
+                                        } else {
+                                            "Select a shaped node to edit its label and description."
+                                        }
                                     }
                                 }
                             }
@@ -1652,9 +1657,11 @@ pub fn WorkflowEditor(
 
                         // Keyboard connect panel
                         Card { variant: CardVariant::Default, size: CardSize::Sm, class: "v-workflow__panel",
-                            CardHeader {
-                                CardTitle { "Connect ports" }
-                                CardDescription { "Keyboard-accessible typed edge builder." }
+                            CardHeader { class: "v-workflow__panel-head",
+                                Stack { gap: Space::Xs, style: "width:100%",
+                                    CardTitle { "Connect ports" }
+                                    CardDescription { "Keyboard-accessible typed edge builder." }
+                                }
                             }
                             CardContent {
                                 Stack { gap: Space::Sm,
@@ -1715,9 +1722,11 @@ pub fn WorkflowEditor(
 
                         // Accessible edge list
                         Card { variant: CardVariant::Default, size: CardSize::Sm, class: "v-workflow__panel",
-                            CardHeader {
-                                CardTitle { "Edges ({edge_count})" }
-                                CardDescription { "Select an edge to highlight or delete." }
+                            CardHeader { class: "v-workflow__panel-head",
+                                Stack { gap: Space::Xs, style: "width:100%",
+                                    CardTitle { "Edges ({edge_count})" }
+                                    CardDescription { "Select an edge to highlight or delete." }
+                                }
                             }
                             CardContent {
                                 if current_graph.edges.is_empty() {
@@ -1744,20 +1753,22 @@ pub fn WorkflowEditor(
 
                 // Snapshot JSON panel
                 Card { variant: CardVariant::Default, size: CardSize::Sm, class: "v-workflow__panel",
-                    CardHeader {
-                        Inline { justify: Some(LayoutJustify::Between), align: Some(LayoutAlign::Center), gap: Space::Sm, wrap: true,
-                            CardTitle { "Versioned snapshot JSON" }
-                            Inline { gap: Space::Xs, align: Some(LayoutAlign::Center), wrap: true,
-                                Badge { variant: BadgeVariant::Cream, size: BadgeSize::Sm, "schema v{WORKFLOW_SNAPSHOT_VERSION}" }
-                                CopyButton {
-                                    code: current_snapshot_text.clone(),
-                                    variant: ButtonVariant::Outline,
-                                    size: ButtonSize::Sm,
-                                    "Copy JSON"
+                    CardHeader { class: "v-workflow__panel-head",
+                        Stack { gap: Space::Xs, style: "width:100%",
+                            Inline { justify: Some(LayoutJustify::Between), align: Some(LayoutAlign::Center), gap: Space::Sm, wrap: true,
+                                CardTitle { "Versioned snapshot JSON" }
+                                Inline { gap: Space::Xs, align: Some(LayoutAlign::Center), wrap: true,
+                                    Badge { variant: BadgeVariant::Cream, size: BadgeSize::Sm, "schema v{WORKFLOW_SNAPSHOT_VERSION}" }
+                                    CopyButton {
+                                        code: current_snapshot_text.clone(),
+                                        variant: ButtonVariant::Outline,
+                                        size: ButtonSize::Sm,
+                                        "Copy JSON"
+                                    }
                                 }
                             }
+                            CardDescription { "Malformed JSON, unsupported versions, duplicate IDs, dangling endpoints, type mismatches, and cycles are rejected without altering the current graph." }
                         }
-                        CardDescription { "Malformed JSON, unsupported versions, duplicate IDs, dangling endpoints, type mismatches, and cycles are rejected without altering the current graph." }
                     }
                     CardContent {
                         Stack { gap: Space::Sm,
@@ -1856,8 +1867,8 @@ fn WorkflowCanvas(
             aria_label: "{canvas_aria_label}",
             PatternBackground {
                 variant: canvas_pattern,
-                spacing: 26.0,
-                opacity: 0.16,
+                spacing: 28.0,
+                opacity: 0.14,
                 class: "v-workflow__pattern",
             }
             div {

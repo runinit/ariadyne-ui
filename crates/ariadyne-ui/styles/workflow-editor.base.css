@@ -42,7 +42,8 @@
   width: 100%;
   max-width: 100%;
   flex-wrap: wrap;
-  gap: var(--s-2);
+  row-gap: var(--s-2);
+  column-gap: var(--s-3);
   padding: var(--s-2);
   border-radius: var(--r-card-sm);
 }
@@ -92,7 +93,7 @@
 
 .v-workflow__workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 332px;
+  grid-template-columns: minmax(0, 1fr) 296px;
   gap: var(--s-4);
   align-items: start;
   min-width: 0;
@@ -139,28 +140,28 @@
   width: 220px;
   box-sizing: border-box;
   overflow: visible;
-  border-radius: 22px 18px 24px 16px;
+  border-radius: 20px;
   z-index: calc(var(--z-base) + 1);
 }
 
 .v-node[data-node-kind="trigger"] {
-  border-radius: 26px 18px 22px 26px;
+  border-radius: 24px;
 }
 
 .v-node[data-node-kind="transform"] {
-  border-radius: 20px 24px 18px 22px;
+  border-radius: 18px;
 }
 
 .v-node[data-node-kind="condition"] {
-  border-radius: 16px 28px 28px 16px;
+  border-radius: 22px;
 }
 
 .v-node[data-node-kind="action"] {
-  border-radius: 24px 14px 24px 18px;
+  border-radius: 16px;
 }
 
 .v-node[data-node-kind="notify"] {
-  border-radius: 26px 26px 18px 26px;
+  border-radius: 24px;
 }
 
 .v-node__backdrop {
@@ -296,24 +297,24 @@
   top: 50%;
   display: grid;
   place-items: center;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   border-radius: var(--r-pill);
   transform: translateY(-50%);
   pointer-events: none;
 }
 
 .v-node__port.is-in .v-node__port-socket {
-  inset-inline-start: -9px;
+  inset-inline-start: -10px;
 }
 
 .v-node__port.is-out .v-node__port-socket {
-  inset-inline-end: -9px;
+  inset-inline-end: -10px;
 }
 
 .v-node__port-shape {
-  width: 9px;
-  height: 9px;
+  width: 10px;
+  height: 10px;
 }
 
 .v-node__port-text {
@@ -339,6 +340,12 @@
 
 .v-workflow__panel {
   min-width: 0;
+}
+
+.v-workflow__panel-head {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--s-1);
 }
 
 .v-workflow__field-label {

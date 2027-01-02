@@ -13,27 +13,32 @@
 
 .v-workflow__palette-emblem[data-node-kind="trigger"] {
   background: var(--v-blue-soft);
-  color: var(--v-blue-deep);
+  color: color-mix(in oklab, var(--v-blue-deep) 68%, var(--v-text));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--v-blue-deep) 45%, transparent);
 }
 
 .v-workflow__palette-emblem[data-node-kind="transform"] {
   background: var(--v-yellow-soft);
-  color: var(--v-yellow-deep);
+  color: color-mix(in oklab, var(--v-yellow-deep) 56%, var(--v-text));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--v-yellow-deep) 50%, transparent);
 }
 
 .v-workflow__palette-emblem[data-node-kind="condition"] {
   background: var(--v-pink-soft);
-  color: var(--v-pink-deep);
+  color: color-mix(in oklab, var(--v-pink-deep) 62%, var(--v-text));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--v-pink-deep) 45%, transparent);
 }
 
 .v-workflow__palette-emblem[data-node-kind="action"] {
   background: var(--v-olive-soft);
-  color: var(--v-olive-deep);
+  color: color-mix(in oklab, var(--v-olive-deep) 62%, var(--v-text));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--v-olive-deep) 45%, transparent);
 }
 
 .v-workflow__palette-emblem[data-node-kind="notify"] {
   background: var(--v-beige);
   color: var(--v-brand);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--v-brand) 42%, transparent);
 }
 
 .v-workflow__status {
@@ -134,6 +139,8 @@
   --wf-wash: var(--v-beige);
   --wf-accent: var(--v-pink);
   --wf-edge: var(--v-border);
+  --mfill: var(--v-paper);
+  --mstroke: var(--wf-edge);
   border: var(--bw-hair) solid var(--wf-edge);
   background: var(--v-paper);
   color: var(--v-text);
@@ -175,10 +182,9 @@
 }
 
 .v-node.is-selected {
+  --mstroke: var(--sel-edge);
   border-color: var(--sel-edge);
-  filter:
-    drop-shadow(0 0 0 var(--sel-edge))
-    drop-shadow(0 12px 24px color-mix(in oklab, var(--wf-accent) 26%, transparent));
+  filter: drop-shadow(0 12px 24px color-mix(in oklab, var(--wf-accent) 34%, transparent));
   z-index: calc(var(--z-base) + 3);
 }
 
@@ -220,8 +226,8 @@
 
 .v-node__crest {
   background: var(--v-paper);
-  color: var(--wf-accent);
-  border: var(--bw-hair) solid color-mix(in oklab, var(--wf-accent) 55%, transparent);
+  color: color-mix(in oklab, var(--wf-accent) 68%, var(--v-text));
+  border: var(--bw-hair) solid color-mix(in oklab, var(--wf-accent) 65%, transparent);
 }
 
 .v-node__kind {
@@ -232,10 +238,11 @@
   color: var(--v-text);
 }
 
-/* Magnetic morphing ports */
+/* Magnetic morphing ports: quiet resting row with bold protruding sockets; morph outline lights up on hover/pending/compatible. */
 .v-node__port {
   --wf-port-fill: var(--v-paper);
   --wf-port-stroke: var(--v-edge);
+  --mstroke: transparent;
   background: transparent;
   color: var(--v-text-2);
   cursor: pointer;
@@ -267,16 +274,19 @@
 }
 
 .v-node__port:hover {
+  --mstroke: var(--wf-port-stroke);
   background: color-mix(in oklab, var(--wf-port-fill) 78%, transparent);
   color: var(--v-text);
 }
 
 .v-node__port.is-pending {
+  --mstroke: var(--sel-edge);
   background: var(--sel-bg);
   color: var(--sel-ink);
 }
 
 .v-node__port.is-compatible {
+  --mstroke: var(--wf-port-stroke);
   background: color-mix(in oklab, var(--wf-port-fill) 88%, transparent);
   color: var(--v-text);
   box-shadow: inset 0 0 0 1.5px var(--wf-port-stroke);

@@ -147,12 +147,12 @@ pub(crate) fn GettingStarted() -> Element {
     let toc_items = vec![
         ReadingTrailItem {
             id: "prepare-your-project".to_string(),
-            label: rsx! { "01 / Cargo.toml" },
+            label: rsx! { "01 / Install" },
             description: None,
         },
         ReadingTrailItem {
             id: "mount-styles".to_string(),
-            label: rsx! { "02 / AriadyneStyles" },
+            label: rsx! { "02 / Styles" },
             description: None,
         },
         ReadingTrailItem {
