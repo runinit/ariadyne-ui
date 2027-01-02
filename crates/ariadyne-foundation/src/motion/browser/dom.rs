@@ -625,6 +625,20 @@ fn notify_hub(hub: &'static std::thread::LocalKey<RefCell<SharedEventHub>>) {
     }
 }
 
+fn unsubscribe_hub(hub: &'static std::thread::LocalKey<RefCell<SharedEventHub>>, id: u64) {
+    if id == 0 {
+        return;
+    }
+    let _ = hub.try_with(|hub| {
+        if let Ok(mut hub) = hub.try_borrow_mut() {
+            hub.subscribers.retain(|(entry_id, _)| *entry_id != id);
+            if hub.subscribers.is_empty() {
+                hub.listener.take();
+            }
+        }
+    });
+}
+
 /// Guard returned by [`on_visibility_change`]; removes its subscription when dropped and tears
 /// down the shared document `visibilitychange` listener once empty.
 #[doc(hidden)]
@@ -633,17 +647,7 @@ pub struct VisibilityChangeGuard(u64);
 
 impl Drop for VisibilityChangeGuard {
     fn drop(&mut self) {
-        if self.0 == 0 {
-            return;
-        }
-        let _ = VISIBILITY_CHANGE_HUB.try_with(|hub| {
-            if let Ok(mut hub) = hub.try_borrow_mut() {
-                hub.subscribers.retain(|(id, _)| *id != self.0);
-                if hub.subscribers.is_empty() {
-                    hub.listener.take();
-                }
-            }
-        });
+        unsubscribe_hub(&VISIBILITY_CHANGE_HUB, self.0);
     }
 }
 
@@ -688,17 +692,7 @@ pub struct ReducedGuard(u64);
 
 impl Drop for ReducedGuard {
     fn drop(&mut self) {
-        if self.0 == 0 {
-            return;
-        }
-        let _ = REDUCED_HUB.try_with(|hub| {
-            if let Ok(mut hub) = hub.try_borrow_mut() {
-                hub.subscribers.retain(|(id, _)| *id != self.0);
-                if hub.subscribers.is_empty() {
-                    hub.listener.take();
-                }
-            }
-        });
+        unsubscribe_hub(&REDUCED_HUB, self.0);
     }
 }
 
@@ -755,8 +749,14 @@ impl Mutations {
         })
     }
 
-    /// Watches the named attributes of `target`.
-    pub fn attributes(&self, target: &Element, names: &[&str]) {
+    fn observe_with_attrs(
+        &self,
+        target: &Element,
+        names: &[&str],
+        subtree: bool,
+        child_list: bool,
+        character_data: bool,
+    ) {
         let options = MutationObserverInit::new();
         options.set_attributes(true);
         options.set_attribute_old_value(true);
@@ -766,7 +766,21 @@ impl Mutations {
                 .map(|n| JsValue::from_str(n))
                 .collect::<Array>(),
         );
+        if subtree {
+            options.set_subtree(true);
+        }
+        if child_list {
+            options.set_child_list(true);
+        }
+        if character_data {
+            options.set_character_data(true);
+        }
         let _ = self.observer.observe_with_options(target, &options);
+    }
+
+    /// Watches the named attributes of `target`.
+    pub fn attributes(&self, target: &Element, names: &[&str]) {
+        self.observe_with_attrs(target, names, false, false, false);
     }
 
     /// Watches the direct children of `target`.
@@ -786,49 +800,17 @@ impl Mutations {
 
     /// Watches named attributes across `target`'s subtree without observing child lists or text.
     pub fn subtree_attributes(&self, target: &Element, names: &[&str]) {
-        let options = MutationObserverInit::new();
-        options.set_attributes(true);
-        options.set_attribute_old_value(true);
-        options.set_subtree(true);
-        options.set_attribute_filter(
-            &names
-                .iter()
-                .map(|n| JsValue::from_str(n))
-                .collect::<Array>(),
-        );
-        let _ = self.observer.observe_with_options(target, &options);
+        self.observe_with_attrs(target, names, true, false, false);
     }
 
     /// Watches both direct children and the named attributes of `target`.
     pub fn attributes_and_children(&self, target: &Element, names: &[&str]) {
-        let options = MutationObserverInit::new();
-        options.set_attributes(true);
-        options.set_attribute_old_value(true);
-        options.set_attribute_filter(
-            &names
-                .iter()
-                .map(|n| JsValue::from_str(n))
-                .collect::<Array>(),
-        );
-        options.set_child_list(true);
-        let _ = self.observer.observe_with_options(target, &options);
+        self.observe_with_attrs(target, names, false, true, false);
     }
 
     /// Watches everything inside `target`, and the named attributes on it and its descendants.
     pub fn subtree(&self, target: &Element, names: &[&str]) {
-        let options = MutationObserverInit::new();
-        options.set_child_list(true);
-        options.set_character_data(true);
-        options.set_subtree(true);
-        options.set_attributes(true);
-        options.set_attribute_old_value(true);
-        options.set_attribute_filter(
-            &names
-                .iter()
-                .map(|n| JsValue::from_str(n))
-                .collect::<Array>(),
-        );
-        let _ = self.observer.observe_with_options(target, &options);
+        self.observe_with_attrs(target, names, true, true, true);
     }
 }
 
@@ -838,8 +820,9 @@ impl Drop for Mutations {
     }
 }
 
-type ContentResizeCallback = Rc<RefCell<Box<dyn FnMut(Vec<(f64, f64)>)>>>;
-type BorderResizeCallback = Rc<RefCell<Box<dyn FnMut(Vec<(Element, f64, f64)>)>>>;
+type ResizeCallback<M> = Rc<RefCell<Box<dyn FnMut(Vec<M>)>>>;
+type ContentResizeCallback = ResizeCallback<(f64, f64)>;
+type BorderResizeCallback = ResizeCallback<(Element, f64, f64)>;
 
 struct ResizeSubscriber<F> {
     id: u64,
@@ -1001,68 +984,76 @@ fn border_box_size(entry: &ResizeObserverEntry) -> (f64, f64) {
     (rect.width(), rect.height())
 }
 
+fn resize_pool_subscribe<M: Clone + 'static>(
+    pool: &'static std::thread::LocalKey<RefCell<Option<ResizePoolEntry<ResizeCallback<M>>>>>,
+    id: u64,
+    callback: ResizeCallback<M>,
+    extract: fn(ResizeObserverEntry) -> (Element, M),
+) -> bool {
+    pool.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        if slot.is_none() {
+            let subscribers: Rc<RefCell<Vec<ResizeSubscriber<ResizeCallback<M>>>>> = Rc::default();
+            let subs_cb = Rc::clone(&subscribers);
+            let closure = Closure::<dyn FnMut(Array)>::new(move |entries: Array| {
+                let parsed: Vec<(Element, M)> = entries
+                    .iter()
+                    .filter_map(|e| e.dyn_into::<ResizeObserverEntry>().ok())
+                    .map(extract)
+                    .collect();
+                if parsed.is_empty() {
+                    return;
+                }
+                let dispatch: Vec<(ResizeCallback<M>, Vec<M>)> = {
+                    let Ok(subs) = subs_cb.try_borrow() else {
+                        return;
+                    };
+                    subs.iter()
+                        .filter_map(|sub| {
+                            let matching: Vec<M> = parsed
+                                .iter()
+                                .filter(|(el, _)| sub.targets.iter().any(|t| t == el))
+                                .map(|(_, value)| value.clone())
+                                .collect();
+                            (!matching.is_empty()).then(|| (Rc::clone(&sub.callback), matching))
+                        })
+                        .collect()
+                };
+                for (cb, sizes) in dispatch {
+                    if let Ok(mut f) = cb.try_borrow_mut() {
+                        f(sizes);
+                    }
+                }
+            });
+            let Ok(observer) = ResizeObserver::new(closure.as_ref().unchecked_ref()) else {
+                return false;
+            };
+            *slot = Some(ResizePoolEntry {
+                observer,
+                _closure: closure,
+                subscribers,
+            });
+        }
+        let Some(entry) = slot.as_ref() else {
+            return false;
+        };
+        entry.subscribers.borrow_mut().push(ResizeSubscriber {
+            id,
+            targets: Vec::new(),
+            callback,
+        });
+        true
+    })
+}
+
 impl Resizes {
     /// `f` gets each target's content width and height.
     pub fn new(f: impl FnMut(Vec<(f64, f64)>) + 'static) -> Option<Self> {
         let id = next_watch_id();
         let callback: ContentResizeCallback = Rc::new(RefCell::new(Box::new(f)));
-        let ok = CONTENT_RESIZE_POOL.with(|slot| {
-            let mut slot = slot.borrow_mut();
-            if slot.is_none() {
-                let subscribers: Rc<RefCell<Vec<ResizeSubscriber<ContentResizeCallback>>>> =
-                    Rc::default();
-                let subs_cb = Rc::clone(&subscribers);
-                let closure = Closure::<dyn FnMut(Array)>::new(move |entries: Array| {
-                    let parsed: Vec<(Element, f64, f64)> = entries
-                        .iter()
-                        .filter_map(|e| e.dyn_into::<ResizeObserverEntry>().ok())
-                        .map(|e| {
-                            let rect = e.content_rect();
-                            (e.target(), rect.width(), rect.height())
-                        })
-                        .collect();
-                    if parsed.is_empty() {
-                        return;
-                    }
-                    let dispatch: Vec<(ContentResizeCallback, Vec<(f64, f64)>)> = {
-                        let Ok(subs) = subs_cb.try_borrow() else {
-                            return;
-                        };
-                        subs.iter()
-                            .filter_map(|sub| {
-                                let matching: Vec<(f64, f64)> = parsed
-                                    .iter()
-                                    .filter(|(el, _, _)| sub.targets.iter().any(|t| t == el))
-                                    .map(|(_, w, h)| (*w, *h))
-                                    .collect();
-                                (!matching.is_empty()).then(|| (Rc::clone(&sub.callback), matching))
-                            })
-                            .collect()
-                    };
-                    for (cb, sizes) in dispatch {
-                        if let Ok(mut f) = cb.try_borrow_mut() {
-                            f(sizes);
-                        }
-                    }
-                });
-                let Ok(observer) = ResizeObserver::new(closure.as_ref().unchecked_ref()) else {
-                    return false;
-                };
-                *slot = Some(ResizePoolEntry {
-                    observer,
-                    _closure: closure,
-                    subscribers,
-                });
-            }
-            let Some(entry) = slot.as_ref() else {
-                return false;
-            };
-            entry.subscribers.borrow_mut().push(ResizeSubscriber {
-                id,
-                targets: Vec::new(),
-                callback,
-            });
-            true
+        let ok = resize_pool_subscribe(&CONTENT_RESIZE_POOL, id, callback, |entry| {
+            let rect = entry.content_rect();
+            (entry.target(), (rect.width(), rect.height()))
         });
         ok.then_some(Self {
             id,
@@ -1074,64 +1065,10 @@ impl Resizes {
     pub fn tracked(f: impl FnMut(Vec<(Element, f64, f64)>) + 'static) -> Option<Self> {
         let id = next_watch_id();
         let callback: BorderResizeCallback = Rc::new(RefCell::new(Box::new(f)));
-        let ok = BORDER_RESIZE_POOL.with(|slot| {
-            let mut slot = slot.borrow_mut();
-            if slot.is_none() {
-                let subscribers: Rc<RefCell<Vec<ResizeSubscriber<BorderResizeCallback>>>> =
-                    Rc::default();
-                let subs_cb = Rc::clone(&subscribers);
-                let closure = Closure::<dyn FnMut(Array)>::new(move |entries: Array| {
-                    let parsed: Vec<(Element, f64, f64)> = entries
-                        .iter()
-                        .filter_map(|e| e.dyn_into::<ResizeObserverEntry>().ok())
-                        .map(|e| {
-                            let (width, height) = border_box_size(&e);
-                            (e.target(), width, height)
-                        })
-                        .collect();
-                    if parsed.is_empty() {
-                        return;
-                    }
-                    type BorderDispatch = Vec<(BorderResizeCallback, Vec<(Element, f64, f64)>)>;
-                    let dispatch: BorderDispatch = {
-                        let Ok(subs) = subs_cb.try_borrow() else {
-                            return;
-                        };
-                        subs.iter()
-                            .filter_map(|sub| {
-                                let matching: Vec<(Element, f64, f64)> = parsed
-                                    .iter()
-                                    .filter(|(el, _, _)| sub.targets.iter().any(|t| t == el))
-                                    .cloned()
-                                    .collect();
-                                (!matching.is_empty()).then(|| (Rc::clone(&sub.callback), matching))
-                            })
-                            .collect()
-                    };
-                    for (cb, sizes) in dispatch {
-                        if let Ok(mut f) = cb.try_borrow_mut() {
-                            f(sizes);
-                        }
-                    }
-                });
-                let Ok(observer) = ResizeObserver::new(closure.as_ref().unchecked_ref()) else {
-                    return false;
-                };
-                *slot = Some(ResizePoolEntry {
-                    observer,
-                    _closure: closure,
-                    subscribers,
-                });
-            }
-            let Some(entry) = slot.as_ref() else {
-                return false;
-            };
-            entry.subscribers.borrow_mut().push(ResizeSubscriber {
-                id,
-                targets: Vec::new(),
-                callback,
-            });
-            true
+        let ok = resize_pool_subscribe(&BORDER_RESIZE_POOL, id, callback, |entry| {
+            let (width, height) = border_box_size(&entry);
+            let target = entry.target();
+            (target.clone(), (target, width, height))
         });
         ok.then_some(Self {
             id,
@@ -1613,41 +1550,36 @@ pub trait StyleExt {
     fn style_to(&self, property: &str, value: &str);
 }
 
+fn inline_prop(style: &CssStyleDeclaration, property: &str) -> String {
+    style.get_property_value(property).unwrap_or_default()
+}
+
+fn set_style_prop_if_changed(style: &CssStyleDeclaration, property: &str, value: &str) {
+    if inline_prop(style, property) == value {
+        return;
+    }
+    let _ = if value.is_empty() {
+        style.remove_property(property).map(|_| ())
+    } else {
+        style.set_property(property, value)
+    };
+}
+
 impl StyleExt for HtmlElement {
     fn inline(&self, property: &str) -> String {
-        self.style()
-            .get_property_value(property)
-            .unwrap_or_default()
+        inline_prop(&self.style(), property)
     }
     fn style_to(&self, property: &str, value: &str) {
-        let style = self.style();
-        if style.get_property_value(property).unwrap_or_default() == value {
-            return;
-        }
-        let _ = if value.is_empty() {
-            style.remove_property(property).map(|_| ())
-        } else {
-            style.set_property(property, value)
-        };
+        set_style_prop_if_changed(&self.style(), property, value);
     }
 }
 
 impl StyleExt for web_sys::SvgElement {
     fn inline(&self, property: &str) -> String {
-        self.style()
-            .get_property_value(property)
-            .unwrap_or_default()
+        inline_prop(&self.style(), property)
     }
     fn style_to(&self, property: &str, value: &str) {
-        let style = self.style();
-        if style.get_property_value(property).unwrap_or_default() == value {
-            return;
-        }
-        let _ = if value.is_empty() {
-            style.remove_property(property).map(|_| ())
-        } else {
-            style.set_property(property, value)
-        };
+        set_style_prop_if_changed(&self.style(), property, value);
     }
 }
 
