@@ -7,11 +7,16 @@ mod tests;
 
 use ariadyne_ui::{
     AriadyneStyles,
+    motion::browser::frame,
     theme::{ThemeMode, ThemeStorage},
     ui::{AppearanceProvider, ScrollbarProvider, TooltipProvider},
 };
 use config::EmbedConfig;
 use dioxus::prelude::*;
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 // D14: link the embed layout stylesheet in the generated static `<head>` so first paint and
 // initial measurements see the real stage padding without a late layout shift.
@@ -183,7 +188,8 @@ fn EmbedApp() -> Element {
         set_mode(pres.mode.as_str());
         presentation.set(Some(pres));
     });
-    let connection = use_hook(|| std::rc::Rc::new(connect(update, on_presentation)));
+    let connection = use_hook(|| Rc::new(connect(update, on_presentation)));
+    let effect_connection = Rc::clone(&connection);
     use_effect(move || {
         let current = request.read();
         set_widget(current.config.widget.as_deref());
@@ -198,6 +204,9 @@ fn EmbedApp() -> Element {
                 return;
             }
             let height = el.offset_height().max(0) as u32;
+            if let Some(c) = effect_connection.as_ref() {
+                c.last_posted.set((current.id, height));
+            }
             send(&config::mounted(current.id, height));
         }
     });
@@ -306,7 +315,7 @@ fn stage() -> Option<web_sys::HtmlElement> {
         .ok()
 }
 
-fn measure() {
+fn measure(last_posted: &Cell<(u32, u32)>) {
     if let Some(el) = stage()
         && let Some(id) = el
             .get_attribute("data-request")
@@ -314,6 +323,10 @@ fn measure() {
         && id != 0
     {
         let height = el.offset_height().max(0) as u32;
+        if height == 0 || last_posted.get() == (id, height) {
+            return;
+        }
+        last_posted.set((id, height));
         send(&config::resize(id, height));
     }
 }
@@ -324,10 +337,15 @@ struct Connection {
     listener: Closure<dyn Fn(web_sys::MessageEvent)>,
     observer: web_sys::ResizeObserver,
     _resize: Closure<dyn Fn()>,
+    last_posted: Rc<Cell<(u32, u32)>>,
+    pending_resize: Rc<RefCell<Option<frame::OnceHandle>>>,
 }
 impl Drop for Connection {
     fn drop(&mut self) {
         self.observer.disconnect();
+        if let Ok(mut pending) = self.pending_resize.try_borrow_mut() {
+            pending.take();
+        }
         let _ = self
             .window
             .remove_event_listener_with_callback("message", self.listener.as_ref().unchecked_ref());
@@ -353,7 +371,28 @@ fn connect(
             on_presentation.call(pres);
         }
     }) as Box<dyn Fn(_)>);
-    let resize = Closure::wrap(Box::new(measure) as Box<dyn Fn()>);
+    let last_posted = Rc::new(Cell::new((0u32, 0u32)));
+    let pending_resize: Rc<RefCell<Option<frame::OnceHandle>>> = Rc::new(RefCell::new(None));
+    let resize_last = Rc::clone(&last_posted);
+    let resize_pending = Rc::clone(&pending_resize);
+    let resize = Closure::wrap(Box::new(move || {
+        if resize_pending.try_borrow().is_ok_and(|slot| slot.is_some()) {
+            return;
+        }
+        let last = Rc::clone(&resize_last);
+        let pending_weak = Rc::downgrade(&resize_pending);
+        let handle = frame::once(move |_| {
+            if let Some(pending) = pending_weak.upgrade()
+                && let Ok(mut slot) = pending.try_borrow_mut()
+            {
+                slot.take();
+            }
+            measure(&last);
+        });
+        if let Ok(mut slot) = resize_pending.try_borrow_mut() {
+            *slot = Some(handle);
+        }
+    }) as Box<dyn Fn()>);
     let observer = web_sys::ResizeObserver::new(resize.as_ref().unchecked_ref()).ok()?;
     window
         .add_event_listener_with_callback("message", listener.as_ref().unchecked_ref())
@@ -364,5 +403,7 @@ fn connect(
         listener,
         observer,
         _resize: resize,
+        last_posted,
+        pending_resize,
     })
 }

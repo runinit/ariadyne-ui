@@ -42,7 +42,7 @@ async function openWorkflows(browser, origin, label, errors, options = {}) {
   const page = await context.newPage();
   attachErrorCollectors(page, label, errors);
   await page.goto(`${origin}/workflows`, { waitUntil: "domcontentloaded" });
-  await waitForDocsReady(page, { expectMainEmbed: false, expectedReadyEmbeds: 1 });
+  await waitForDocsReady(page, { expectMainEmbed: false, expectedReadyEmbeds: 0 });
   await page.locator('[data-testid="wf-presentation-bar"]').waitFor({
     state: "visible",
     timeout: 10000,

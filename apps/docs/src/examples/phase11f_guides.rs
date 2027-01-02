@@ -78,7 +78,7 @@ static HOLD_BUTTON_GUIDE: ComponentGuide = ComponentGuide {
         "Supports holding either the primary pointer or Space/Enter without auto-repeat glitches, and cancels on release, pointer leave, cancel, or blur.",
         "Respects prefers-reduced-motion: reduce by disabling progress transitions and skipping intermediate animation ticks while preserving the confirmation timer.",
     ],
-    related: &["button", "alert-dialog", "progress", "bulk-action-bar"],
+    related: &["button", "alert-dialog", "progress", "records-workspace"],
     rust_exports: &["HoldButton"],
     artwork_shape: "clover-soft",
 };

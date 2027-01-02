@@ -229,7 +229,7 @@ pub(crate) fn parse_reply(data: &str) -> Option<(u32, u32, bool)> {
     let (id, height) = payload.split_once(':')?;
     let id = id.parse().ok()?;
     let height = height.parse().ok()?;
-    (id != 0 && height != 0).then_some((id, height, mounted))
+    (id != 0 && (mounted || height != 0)).then_some((id, height, mounted))
 }
 
 /// Wire schema version for live preview presentation updates.
@@ -374,6 +374,7 @@ mod protocol_tests {
         let data = configure(7, 2, &config.query(), "dark");
         assert_eq!(parse_config(&data), Some((7, 2, config, "dark".into())));
         assert_eq!(parse_reply(&mounted(7, 502)), Some((7, 502, true)));
+        assert_eq!(parse_reply(&mounted(7, 0)), Some((7, 0, true)));
         assert_eq!(parse_reply(&resize(7, 504)), Some((7, 504, false)));
     }
 
@@ -383,7 +384,8 @@ mod protocol_tests {
             LISTENING,
             "ariadyne-embed-ready",
             "ariadyne-embed-height:502",
-            "ariadyne-embed-mounted:1:0",
+            "ariadyne-embed-height:1:0",
+            "ariadyne-embed-mounted:0:0",
             "ariadyne-embed-mounted:0:502",
             "ariadyne-embed-height:1:9999999999",
             "ariadyne-embed-height:1:502:1",

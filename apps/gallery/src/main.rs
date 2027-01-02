@@ -11,6 +11,11 @@ mod parity;
 mod specimens;
 
 use ariadyne_ui::AriadyneStyles;
+#[cfg(any(feature = "all-specimens", feature = "specimen-select"))]
+use ariadyne_ui::{
+    theme::ThemeStorage,
+    ui::{AppearanceProvider, ScrollbarProvider, TooltipProvider},
+};
 use dioxus::prelude::*;
 use specimens::Specimen;
 
@@ -69,8 +74,7 @@ fn App() -> Element {
         };
     }
 
-    rsx! {
-        AriadyneStyles {}
+    let content = rsx! {
         main { padding: "var(--s-8)",
             if let Some(name) = only {
                 section { id: "{name}", Specimen { name: name.clone() } }
@@ -101,7 +105,7 @@ fn App() -> Element {
                             style: "display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s-4);margin-bottom:var(--s-6);padding-bottom:var(--s-4);border-bottom:1px solid var(--v-border);",
                             div {
                                 h1 { style: "margin:0;font-size:1.25rem;", "Cojeev UI Gallery" }
-                                p { style: "margin:0;color:var(--v-muted-fg);font-size:0.875rem;",
+                                p { style: "margin:0;color:var(--v-text-2);font-size:0.875rem;",
                                     "{matching.len()} of {specimens::NAMES.len()} specimens"
                                 }
                             }
@@ -112,13 +116,13 @@ fn App() -> Element {
                                     r#type: "search",
                                     placeholder: "Filter specimens…",
                                     value: "{filter}",
-                                    style: "padding:0.375rem 0.625rem;border:1px solid var(--v-border);border-radius:var(--r-md);background:var(--v-bg);color:var(--v-fg);",
+                                    style: "padding:0.375rem 0.625rem;border:1px solid var(--v-border);border-radius:var(--r-md);background:var(--v-canvas);color:var(--v-text);",
                                     oninput: move |event| filter.set(event.value()),
                                 }
                                 button {
                                     r#type: "button",
                                     aria_pressed: if dark() { "true" } else { "false" },
-                                    style: "padding:0.375rem 0.75rem;border:1px solid var(--v-border);border-radius:var(--r-md);background:var(--v-bg);color:var(--v-fg);cursor:pointer;",
+                                    style: "padding:0.375rem 0.75rem;border:1px solid var(--v-border);border-radius:var(--r-md);background:var(--v-canvas);color:var(--v-text);cursor:pointer;",
                                     onclick: move |_| {
                                         dark.toggle();
                                         parity::set_mode(dark());
@@ -141,9 +145,9 @@ fn App() -> Element {
                                                 r#type: "button",
                                                 aria_current: is_active.then_some("page"),
                                                 style: if is_active {
-                                                    "text-align:left;padding:0.3rem 0.5rem;border:1px solid var(--v-border);border-radius:var(--r-sm);background:var(--v-surface-2, var(--v-muted));color:var(--v-fg);font-weight:600;cursor:pointer;"
+                                                    "text-align:left;padding:0.3rem 0.5rem;border:1px solid var(--v-border);border-radius:var(--r-sm);background:var(--v-beige-2, var(--v-beige));color:var(--v-text);font-weight:600;cursor:pointer;"
                                                 } else {
-                                                    "text-align:left;padding:0.3rem 0.5rem;border:1px solid transparent;border-radius:var(--r-sm);background:transparent;color:var(--v-fg);cursor:pointer;"
+                                                    "text-align:left;padding:0.3rem 0.5rem;border:1px solid transparent;border-radius:var(--r-sm);background:transparent;color:var(--v-text);cursor:pointer;"
                                                 },
                                                 onclick: move |_| selected.set(name.to_string()),
                                                 "{name}"
@@ -168,6 +172,28 @@ fn App() -> Element {
                     }
                 }
             }
+        }
+    };
+
+    #[cfg(any(feature = "all-specimens", feature = "specimen-select"))]
+    {
+        rsx! {
+            AriadyneStyles {}
+            AppearanceProvider {
+                storage: ThemeStorage::None,
+                TooltipProvider {
+                    ScrollbarProvider {
+                        {content}
+                    }
+                }
+            }
+        }
+    }
+    #[cfg(not(any(feature = "all-specimens", feature = "specimen-select")))]
+    {
+        rsx! {
+            AriadyneStyles {}
+            {content}
         }
     }
 }

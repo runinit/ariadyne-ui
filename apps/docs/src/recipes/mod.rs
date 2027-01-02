@@ -12,10 +12,9 @@ mod sidenav;
 use crate::{
     brand::{SiteFooter, SiteHeader},
     code_panel::CodePanel,
-    theme::use_docs_theme,
 };
 use ariadyne_ui::{
-    theme::{Density, ThemeMode, ThemeScope},
+    theme::{Density, ThemeMode, ThemeScope, use_theme},
     ui::{
         Badge, BadgeSize, BadgeVariant, Button, ButtonGroup, ButtonGroupItem, ButtonSize,
         ButtonVariant, Card, CardContent, CardDescription, CardHeader, CardSize, CardTitle,
@@ -74,7 +73,9 @@ fn render_recipe(recipe: &Recipe) -> Element {
 /// Top-level `/recipes` docs showcase with family filters and live `ThemeScope` controls.
 #[component]
 pub(crate) fn Recipes() -> Element {
-    let initial_mode = *use_docs_theme().mode.peek();
+    let initial_mode = use_theme()
+        .map(|ctx| *ctx.mode.peek())
+        .unwrap_or(ThemeMode::Light);
     let mut selected_family = use_signal(|| Some("All".to_string()));
     let mut mode_choice = use_signal(move || initial_mode);
     let mut density_choice = use_signal(|| Density::Standard);

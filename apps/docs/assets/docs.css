@@ -4,20 +4,10 @@
 html {
   background: var(--v-canvas);
   color: var(--v-text);
-  scroll-behavior: smooth;
-}
-
-/* The router resets scroll on a new guide. Avoid traversing the previous
-   page's full height, even after a fragment visit. ReadingTrail requests
-   smooth in-page scrolling explicitly when motion is enabled. */
-html:has(.docs-shell) {
+  /* The router resets scroll on a new guide. Avoid traversing the previous
+     page's full height, even after a fragment visit. ReadingTrail requests
+     smooth in-page scrolling explicitly when motion is enabled. */
   scroll-behavior: auto;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
-  }
 }
 
 .sr-only {
@@ -959,9 +949,6 @@ html:has(.docs-shell) {
   height: calc(100dvh - 24px);
   max-height: calc(100dvh - 24px);
   padding: var(--s-5) var(--s-4) var(--s-4);
-  transition:
-    padding-inline var(--t-element) var(--enter),
-    height var(--t-element) var(--enter);
   display: flex;
   flex-direction: column;
   gap: var(--s-3);
@@ -1387,7 +1374,7 @@ html:has(.docs-shell) {
   border-top: 1px solid var(--v-border);
 }
 
-.docs-mobile-sidebar .docs-rail-settings .v-btn[data-slot]:not([data-slot="sheet-content"] *, [data-slot="popover-content"] *) {
+.docs-mobile-sidebar .docs-rail-settings > .v-btn[data-slot] {
   --mfill: transparent;
   --mstroke: transparent;
   min-width: 0;
@@ -1404,7 +1391,7 @@ html:has(.docs-shell) {
   justify-content: center;
 }
 
-.docs-mobile-sidebar .docs-rail-settings .v-btn[data-slot]:not([data-slot="sheet-content"] *, [data-slot="popover-content"] *):is(:hover, :focus-visible) {
+.docs-mobile-sidebar .docs-rail-settings > .v-btn[data-slot]:is(:hover, :focus-visible) {
   --mfill: color-mix(in srgb, var(--v-text) 6%, var(--v-paper));
   background: var(--mfill);
   color: var(--v-text);
@@ -1423,34 +1410,34 @@ html:has(.docs-shell) {
   white-space: nowrap;
 }
 
-.v-motion-drawer__panel:has(.docs-mobile-sidebar) {
+.docs-mobile-drawer .v-motion-drawer__panel {
   top: 12px;
   bottom: 12px;
   border-radius: var(--r-panel);
 }
 
-.v-motion-drawer__panel[data-side="left"]:has(.docs-mobile-sidebar) {
+.docs-mobile-drawer .v-motion-drawer__panel[data-side="left"] {
   left: 12px;
 }
 
-.v-motion-drawer__panel:has(.docs-mobile-sidebar) .v-motion-drawer__top {
+.docs-mobile-drawer .v-motion-drawer__panel .v-motion-drawer__top {
   padding: var(--s-6) var(--s-5) var(--s-4);
 }
 
-.v-motion-drawer__panel:has(.docs-mobile-sidebar) .v-motion-drawer__surface {
+.docs-mobile-drawer .v-motion-drawer__panel .v-motion-drawer__surface {
   background: var(--v-paper);
 }
 
-.v-motion-drawer__panel:has(.docs-mobile-sidebar) .v-motion-drawer__title {
+.docs-mobile-drawer .v-motion-drawer__panel .v-motion-drawer__title {
   padding-right: var(--s-8);
 }
 
-.v-motion-drawer__panel:has(.docs-mobile-sidebar) .v-motion-drawer__close {
+.docs-mobile-drawer .v-motion-drawer__panel .v-motion-drawer__close {
   top: 13px;
   right: 12px;
 }
 
-.v-motion-drawer__panel:has(.docs-mobile-sidebar) .v-motion-drawer__body {
+.docs-mobile-drawer .v-motion-drawer__panel .v-motion-drawer__body {
   display: flex;
   flex: 1;
   min-height: 0;
@@ -1547,6 +1534,7 @@ html:has(.docs-shell) {
 
 .docs-navigation {
   display: block;
+  contain: layout style;
   min-height: 0;
   overflow: visible;
   padding: 0 var(--s-3) var(--s-6) 0;
@@ -1646,7 +1634,7 @@ html:has(.docs-shell) {
   gap: var(--s-1);
 }
 
-:root .docs-shell .docs-sidebar .docs-rail-settings .v-btn[data-slot]:not([data-slot="sheet-content"] *, [data-slot="popover-content"] *) {
+#docs-navigation .docs-rail-settings > .v-btn[data-slot] {
   --mfill: transparent;
   --mstroke: transparent;
   min-width: 0;
@@ -1663,13 +1651,13 @@ html:has(.docs-shell) {
   justify-content: center;
 }
 
-:root .docs-shell .docs-sidebar .docs-rail-settings .v-btn[data-slot]:not([data-slot="sheet-content"] *, [data-slot="popover-content"] *):is(:hover, :focus-visible) {
+#docs-navigation .docs-rail-settings > .v-btn[data-slot]:is(:hover, :focus-visible) {
   --mfill: color-mix(in srgb, var(--v-text) 6%, var(--v-paper));
   background: var(--mfill);
   color: var(--v-text);
 }
 
-:root .docs-shell .docs-sidebar .docs-rail-settings .v-btn[data-slot].v-morph-live:not([data-slot="sheet-content"] *, [data-slot="popover-content"] *) {
+#docs-navigation .docs-rail-settings > .v-btn[data-slot].v-morph-live {
   background: transparent;
 }
 
@@ -1686,7 +1674,7 @@ html:has(.docs-shell) {
   white-space: nowrap;
 }
 
-:root .docs-shell .docs-sidebar .docs-rail-settings--stacked .v-btn[data-slot]:not([data-slot="sheet-content"] *, [data-slot="popover-content"] *) {
+#docs-navigation .docs-rail-settings--stacked > .v-btn[data-slot] {
   height: 44px;
   min-height: 44px;
   padding: var(--s-2) var(--s-3);
@@ -1704,7 +1692,7 @@ html:has(.docs-shell) {
   font-size: var(--fs-meta);
 }
 
-:root .docs-shell .docs-sidebar .docs-rail-settings--icons-col .v-btn[data-slot]:not([data-slot="sheet-content"] *, [data-slot="popover-content"] *) {
+#docs-navigation .docs-rail-settings--icons-col > .v-btn[data-slot] {
   width: 40px;
   min-width: 40px;
   padding: 0;
@@ -1882,6 +1870,10 @@ html:has(.docs-shell) {
   animation: none;
 }
 
+:root.-doc-hidden .docs-artwork-piece {
+  animation-play-state: paused;
+}
+
 .docs-title-row {
   display: flex;
   flex-wrap: wrap;
@@ -1913,6 +1905,8 @@ html:has(.docs-shell) {
   display: grid;
   gap: var(--s-5);
   min-width: 0;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 420px;
 }
 
 .docs-section-sep {
@@ -2261,6 +2255,8 @@ html:has(.docs-shell) {
   display: grid;
   gap: var(--s-6);
   min-width: 0;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 420px;
   padding-top: var(--s-7);
   margin-top: 0;
   border-top: 1px solid color-mix(in srgb, var(--v-border) 55%, transparent);
@@ -2298,6 +2294,7 @@ figure.docs-specimen-card {
   gap: var(--s-3);
   margin: 0;
   min-width: 0;
+  contain: layout style;
   padding: 0;
   border: 0;
   background: transparent;
@@ -2384,6 +2381,8 @@ figure.docs-specimen-card {
   border: 1px solid var(--v-border);
   color: var(--v-text);
   min-width: 0;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 180px;
 }
 
 .docs-catalog-card.v-card:hover {
@@ -2610,8 +2609,6 @@ figure.docs-specimen-card {
     min-height: 68px;
     padding-block: var(--s-3);
     background: color-mix(in srgb, var(--v-canvas) 92%, transparent);
-    -webkit-backdrop-filter: blur(10px);
-    backdrop-filter: blur(10px);
     border-bottom: 1px solid var(--v-border);
   }
   .docs-mobile-actions {
@@ -2795,6 +2792,8 @@ figure.docs-specimen-card {
   display: grid;
   width: 100%;
   min-width: 0;
+  min-height: 180px;
+  contain: layout style;
   align-items: stretch;
 }
 

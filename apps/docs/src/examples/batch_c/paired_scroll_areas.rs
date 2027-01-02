@@ -14,8 +14,12 @@ pub fn PairedScrollAreas(
 ) -> Element {
     let mut width = use_signal(|| size);
     let mut custom = use_signal(|| None::<String>);
-    use_effect(use_reactive(&size, move |next| width.set(next)));
-    use_effect(use_reactive(&color, move |_| custom.set(None)));
+    use_effect(use_reactive(&size, move |next| {
+        ariadyne_ui::hooks::set_if_changed(width, next);
+    }));
+    use_effect(use_reactive(&color, move |_| {
+        ariadyne_ui::hooks::set_if_changed(custom, None);
+    }));
     let paint = custom().or(color);
     let swatch = paint
         .as_deref()

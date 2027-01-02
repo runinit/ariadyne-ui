@@ -25,7 +25,6 @@ use ariadyne_ui::{
 use dioxus::prelude::*;
 use route::Route;
 use search::DocsSearchContext;
-use theme::DocsThemeContext;
 
 #[used]
 static DOCS_CSS: Asset = asset!(
@@ -41,10 +40,7 @@ fn main() {
 
 #[component]
 fn App() -> Element {
-    let initial_mode = use_hook(theme::read_initial_mode);
-    let theme_mode = use_signal(|| initial_mode);
     let search = DocsSearchContext::new();
-    use_context_provider(|| DocsThemeContext { mode: theme_mode });
     use_context_provider(|| search);
 
     rsx! {

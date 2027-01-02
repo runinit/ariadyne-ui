@@ -849,7 +849,7 @@ fn CollapsibleExample(config: PreviewConfig, compact: bool) -> Element {
     let default_open = config.variant == "open";
     let mut open = use_signal(|| default_open);
     use_effect(use_reactive(&config.variant, move |variant| {
-        open.set(variant == "open");
+        ariadyne_ui::hooks::set_if_changed(open, variant == "open");
     }));
     let disabled = config.variant == "disabled";
     let max_width = if compact { "100%" } else { "640px" };
@@ -1464,7 +1464,7 @@ fn SkeletonExample(config: PreviewConfig, compact: bool) -> Element {
     let mut title = use_signal(|| "Make room for a thoughtful beginning.".to_string());
 
     use_effect(use_reactive(&config_paused, move |next| {
-        paused.set(next);
+        ariadyne_ui::hooks::set_if_changed(paused, next);
     }));
 
     let is_loading = loading().unwrap_or(false);
@@ -1737,7 +1737,7 @@ fn SpinnerExample(config: PreviewConfig, compact: bool) -> Element {
     let mut root_el = use_signal(|| None::<web_sys::Element>);
 
     use_effect(use_reactive(&config_paused, move |next| {
-        local_paused.set(next);
+        ariadyne_ui::hooks::set_if_changed(local_paused, next);
     }));
 
     let appearance = spinner_appearance_from(&config.variant);
@@ -2124,7 +2124,7 @@ fn ItemAdornmentExample(config: PreviewConfig, compact: bool) -> Element {
     let mut visibility = use_signal(|| None::<(bool, bool)>);
     let mut notes_open = use_signal(|| false);
     use_effect(use_reactive((&config.variant,), move |_| {
-        visibility.set(None)
+        ariadyne_ui::hooks::set_if_changed(visibility, None);
     }));
     let (show_icon, show_background) = visibility().unwrap_or((show_icon, show_background));
     let size = item_adornment_size_from(&config.size);

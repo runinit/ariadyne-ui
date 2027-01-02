@@ -934,7 +934,7 @@ fn ButtonGroupExample(config: PreviewConfig, compact: bool) -> Element {
     let mut utility_msg = use_signal(|| "No quick action run yet.".to_string());
     let mut local_radius = use_signal(|| None::<ControlRadius>);
     use_effect(use_reactive((&config.radius,), move |_| {
-        local_radius.set(None)
+        ariadyne_ui::hooks::set_if_changed(local_radius, None);
     }));
     let (size, _) = button_size(&config.size);
     let group_class = (config.variant == "pink").then_some("-pink");

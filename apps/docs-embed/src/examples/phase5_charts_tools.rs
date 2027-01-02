@@ -675,37 +675,29 @@ fn botanical_custom_theme() -> ThemeSpec {
 }
 
 #[cfg(target_arch = "wasm32")]
-struct PlotWidthObserver(
-    web_sys::ResizeObserver,
-    #[allow(dead_code)] wasm_bindgen::closure::Closure<dyn FnMut()>,
-);
-
-#[cfg(target_arch = "wasm32")]
-impl Drop for PlotWidthObserver {
-    fn drop(&mut self) {
-        self.0.disconnect();
+fn set_plot_width_if_changed(mut width: Signal<f64>, measured: f64) {
+    if measured > 0.0
+        && width
+            .try_read()
+            .is_ok_and(|cur| (*cur - measured).abs() > 0.5)
+        && let Ok(mut w) = width.try_write()
+    {
+        *w = measured;
     }
 }
 
 #[cfg(target_arch = "wasm32")]
-fn observe_plot_width(el: &web_sys::Element, mut width: Signal<f64>) -> Option<PlotWidthObserver> {
-    use wasm_bindgen::closure::Closure;
+fn observe_plot_width(
+    el: &web_sys::Element,
+    width: Signal<f64>,
+) -> Option<ariadyne_ui::motion::browser::dom::Resizes> {
     let node = el.clone();
-    let initial = f64::from(node.client_width());
-    if initial > 0.0 {
-        width.set(initial);
-    }
-    let callback = Closure::wrap(Box::new(move || {
-        let measured = f64::from(node.client_width());
-        if measured > 0.0
-            && let Ok(mut w) = width.try_write()
-        {
-            *w = measured;
-        }
-    }) as Box<dyn FnMut()>);
-    let observer = web_sys::ResizeObserver::new(callback.as_ref().unchecked_ref()).ok()?;
+    set_plot_width_if_changed(width, f64::from(node.client_width()));
+    let observer = ariadyne_ui::motion::browser::dom::Resizes::new(move |_| {
+        set_plot_width_if_changed(width, f64::from(node.client_width()));
+    })?;
     observer.observe(el);
-    Some(PlotWidthObserver(observer, callback))
+    Some(observer)
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -895,7 +887,8 @@ fn ChartTooltipDemo(presentation: ChartTooltipPresentation) -> Element {
     let width = use_signal(|| 320.0_f64);
     let mut host_el = use_signal(|| None::<web_sys::Element>);
     #[cfg(target_arch = "wasm32")]
-    let mut width_observer = use_hook(|| CopyValue::new(None::<PlotWidthObserver>));
+    let mut width_observer =
+        use_hook(|| CopyValue::new(None::<ariadyne_ui::motion::browser::dom::Resizes>));
     #[cfg(target_arch = "wasm32")]
     use_drop(move || {
         width_observer.set(None);

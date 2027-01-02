@@ -49,40 +49,42 @@ pub(crate) fn Landing() -> Element {
     let mut bg_variant = use_signal(|| PatternBackgroundVariant::Weave);
     let bloom_controls = use_signal(|| None::<SemanticBloomControls>);
 
-    let dock_items = vec![
-        DockItem {
-            value: "notes".to_string(),
-            label: "Notes".to_string(),
-            icon: rsx! { Icon { icon: icons::FILE_TEXT, size: IconSize::Default } },
-            disabled: false,
-            badge: None,
-            on_select: None,
-        },
-        DockItem {
-            value: "files".to_string(),
-            label: "Files".to_string(),
-            icon: rsx! { Icon { icon: icons::FOLDER, size: IconSize::Default } },
-            disabled: false,
-            badge: None,
-            on_select: None,
-        },
-        DockItem {
-            value: "ideas".to_string(),
-            label: "Ideas".to_string(),
-            icon: rsx! { Icon { icon: icons::SPARKLES, size: IconSize::Default } },
-            disabled: false,
-            badge: None,
-            on_select: None,
-        },
-        DockItem {
-            value: "tune".to_string(),
-            label: "Tune".to_string(),
-            icon: rsx! { Icon { icon: icons::SETTINGS, size: IconSize::Default } },
-            disabled: false,
-            badge: None,
-            on_select: None,
-        },
-    ];
+    let dock_items = use_hook(|| {
+        vec![
+            DockItem {
+                value: "notes".to_string(),
+                label: "Notes".to_string(),
+                icon: rsx! { Icon { icon: icons::FILE_TEXT, size: IconSize::Default } },
+                disabled: false,
+                badge: None,
+                on_select: None,
+            },
+            DockItem {
+                value: "files".to_string(),
+                label: "Files".to_string(),
+                icon: rsx! { Icon { icon: icons::FOLDER, size: IconSize::Default } },
+                disabled: false,
+                badge: None,
+                on_select: None,
+            },
+            DockItem {
+                value: "ideas".to_string(),
+                label: "Ideas".to_string(),
+                icon: rsx! { Icon { icon: icons::SPARKLES, size: IconSize::Default } },
+                disabled: false,
+                badge: None,
+                on_select: None,
+            },
+            DockItem {
+                value: "tune".to_string(),
+                label: "Tune".to_string(),
+                icon: rsx! { Icon { icon: icons::SETTINGS, size: IconSize::Default } },
+                disabled: false,
+                badge: None,
+                on_select: None,
+            },
+        ]
+    });
 
     let dock_label = match dock_sel().as_str() {
         "files" => "Files",
@@ -91,45 +93,47 @@ pub(crate) fn Landing() -> Element {
         _ => "Notes",
     };
 
-    let drawer_panels = vec![
-        MotionDrawerPanel::new(
-            "idea",
-            "The idea",
-            rsx! {
-                div { class: "launch-drawer-content",
-                    Shape { name: ShapeName::CloverSoft, style: "width:84px;height:84px;color:var(--v-olive);--c:var(--v-olive)" }
-                    p { "A place for a thought, a task, or your next good idea. Switch between the sheets to try the stack." }
-                }
-            },
-        ),
-        MotionDrawerPanel::new(
-            "details",
-            "The details",
-            rsx! {
-                div { class: "launch-drawer-content",
-                    p { "Keyboard navigation, focus return, top-layer stacking, and reduced-motion preferences are built in. Press Escape to return." }
-                    Button {
-                        r#as: move |slot: Slot| route_slot(Route::Component { name: "motion-drawer".into() }, slot, None),
-                        "Explore Motion Drawer"
+    let drawer_panels = use_hook(|| {
+        vec![
+            MotionDrawerPanel::new(
+                "idea",
+                "The idea",
+                rsx! {
+                    div { class: "launch-drawer-content",
+                        Shape { name: ShapeName::CloverSoft, style: "width:84px;height:84px;color:var(--v-olive);--c:var(--v-olive)" }
+                        p { "A place for a thought, a task, or your next good idea. Switch between the sheets to try the stack." }
                     }
-                }
-            },
-        ),
-        MotionDrawerPanel::new(
-            "yours",
-            "Make it yours",
-            rsx! {
-                div { class: "launch-drawer-content",
-                    p { "A layered stack for settings, notes, or something entirely your own — compiled straight to WebAssembly." }
-                    Button {
-                        variant: ButtonVariant::Secondary,
-                        r#as: move |slot: Slot| route_slot(Route::GettingStarted {}, slot, None),
-                        "Read the setup guide"
+                },
+            ),
+            MotionDrawerPanel::new(
+                "details",
+                "The details",
+                rsx! {
+                    div { class: "launch-drawer-content",
+                        p { "Keyboard navigation, focus return, top-layer stacking, and reduced-motion preferences are built in. Press Escape to return." }
+                        Button {
+                            r#as: move |slot: Slot| route_slot(Route::Component { name: "motion-drawer".into() }, slot, None),
+                            "Explore Motion Drawer"
+                        }
                     }
-                }
-            },
-        ),
-    ];
+                },
+            ),
+            MotionDrawerPanel::new(
+                "yours",
+                "Make it yours",
+                rsx! {
+                    div { class: "launch-drawer-content",
+                        p { "A layered stack for settings, notes, or something entirely your own — compiled straight to WebAssembly." }
+                        Button {
+                            variant: ButtonVariant::Secondary,
+                            r#as: move |slot: Slot| route_slot(Route::GettingStarted {}, slot, None),
+                            "Read the setup guide"
+                        }
+                    }
+                },
+            ),
+        ]
+    });
 
     rsx! {
         div { class: "story-page launch-home",

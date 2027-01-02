@@ -1813,9 +1813,11 @@ fn DockDemo(config: PreviewConfig, compact: bool) -> Element {
     let preset_magnification = dock_magnification(config.extra("appearance"));
     let mut item_size = use_signal(|| preset_size);
     let mut magnification = use_signal(|| preset_magnification);
-    use_effect(use_reactive(&preset_size, move |next| item_size.set(next)));
+    use_effect(use_reactive(&preset_size, move |next| {
+        ariadyne_ui::hooks::set_if_changed(item_size, next);
+    }));
     use_effect(use_reactive(&preset_magnification, move |next| {
-        magnification.set(next)
+        ariadyne_ui::hooks::set_if_changed(magnification, next);
     }));
 
     let destination_icons = [
@@ -2343,7 +2345,7 @@ fn SidebarDemo(config: PreviewConfig, compact: bool) -> Element {
     let mut long = use_signal(|| false);
 
     use_effect(use_reactive(&initial_open, move |next| {
-        open.set(next);
+        ariadyne_ui::hooks::set_if_changed(open, next);
     }));
 
     let appearance = sidebar_appearance(&config.variant);

@@ -3,8 +3,8 @@
 use crate::{
     examples,
     inventory::{
-        ComponentStatus, EntryOrigin, block_count, display_title, done_count, extension_count,
-        grouped_entries, phase_label, total_count,
+        ComponentStatus, EntryOrigin, InventoryEntry, block_count, display_title, done_count,
+        extension_count, grouped_entries, phase_label, total_count,
     },
     route::Route,
 };
@@ -16,6 +16,100 @@ use ariadyne_ui::ui::{
     ProgressAppearance, Separator, icons,
 };
 use dioxus::prelude::*;
+use std::sync::LazyLock;
+
+#[derive(PartialEq, Eq)]
+struct IndexedCatalogEntry {
+    entry: &'static InventoryEntry,
+    title: String,
+    desc: String,
+    lower_name: String,
+    lower_title: String,
+    lower_category: String,
+    lower_exports: Vec<String>,
+}
+
+static CATALOG_GROUPS: LazyLock<Vec<(&'static str, Vec<IndexedCatalogEntry>)>> =
+    LazyLock::new(|| {
+        grouped_entries()
+            .into_iter()
+            .map(|(group_name, entries)| {
+                let indexed = entries
+                    .into_iter()
+                    .map(|entry| {
+                        let title = display_title(entry.name);
+                        let desc = examples::guide(entry.name)
+                            .map(|g| g.description.to_string())
+                            .unwrap_or_else(|| {
+                                format!(
+                                    "Ported in Phase {}, Wave {}. Playground coming in Docs M5.",
+                                    entry.phase, entry.wave
+                                )
+                            });
+                        IndexedCatalogEntry {
+                            entry,
+                            lower_name: entry.name.to_lowercase(),
+                            lower_title: title.to_lowercase(),
+                            lower_category: entry.category.to_lowercase(),
+                            lower_exports: entry
+                                .exports
+                                .iter()
+                                .map(|ex| ex.to_lowercase())
+                                .collect(),
+                            title,
+                            desc,
+                        }
+                    })
+                    .collect();
+                (group_name, indexed)
+            })
+            .collect()
+    });
+
+#[component]
+fn CatalogCard(entry: &'static InventoryEntry, title: String, desc: String) -> Element {
+    let is_done = entry.status == ComponentStatus::Done;
+    let export_count = entry.exports.len();
+    let slug = entry.name.to_string();
+    rsx! {
+        Link {
+            to: Route::Component { name: slug },
+            class: "docs-catalog-link",
+            Card {
+                variant: if is_done { CardVariant::Default } else { CardVariant::Cream },
+                size: CardSize::Sm,
+                lift: is_done,
+                class: "docs-catalog-card",
+                "data-status": if is_done { "done" } else { "upcoming" },
+                CardHeader { class: "docs-catalog-card-top",
+                    div { class: "docs-catalog-card-lead",
+                        if is_done {
+                            ItemAdornment {
+                                identity: entry.name,
+                                size: ItemAdornmentSize::Sm,
+                            }
+                        }
+                        CardTitle { "{title}" }
+                    }
+                    if is_done {
+                        if entry.origin == EntryOrigin::Ariadyne {
+                            Badge { variant: BadgeVariant::OliveSoft, size: BadgeSize::Sm, "{phase_label(entry)}" }
+                        } else {
+                            Badge { variant: BadgeVariant::PinkSoft, size: BadgeSize::Sm, "Live" }
+                        }
+                    } else {
+                        Badge { variant: BadgeVariant::Cream, size: BadgeSize::Sm, "{phase_label(entry)}" }
+                    }
+                }
+                CardDescription { "{desc}" }
+                CardFooter { class: "docs-catalog-card-meta",
+                    span { "{entry.name}" }
+                    span { "{export_count} exports" }
+                }
+            }
+        }
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ScopeFilter {
@@ -45,43 +139,40 @@ pub(crate) fn Catalog() -> Element {
     let extensions = extension_count();
     let blocks = block_count();
     let pct = (live as f64 / total.max(1) as f64) * 100.0;
-    let groups = use_hook(grouped_entries);
 
-    let needle = filter().trim().to_lowercase();
     let active_scope = scope();
     let active_phase = phase_filter();
     let phase_value = active_phase.map_or_else(|| "all".to_string(), |p| p.to_string());
 
-    let visible_groups: Vec<_> = groups
-        .iter()
-        .filter_map(|(group_name, entries)| {
-            let visible: Vec<_> = entries
-                .iter()
-                .copied()
-                .filter(|entry| match active_scope {
-                    ScopeFilter::All => true,
-                    ScopeFilter::Ariadyne => entry.origin == EntryOrigin::Ariadyne,
-                    ScopeFilter::Blocks => entry.category == "Blocks",
-                })
-                .filter(|entry| active_phase.is_none_or(|p| entry.phase == p))
-                .filter(|entry| {
-                    if needle.is_empty() {
-                        return true;
-                    }
-                    let title = display_title(entry.name).to_lowercase();
-                    entry.name.contains(&needle)
-                        || title.contains(&needle)
-                        || entry.category.to_lowercase().contains(&needle)
-                        || entry
-                            .exports
-                            .iter()
-                            .any(|ex| ex.to_lowercase().contains(&needle))
-                })
-                .collect();
-            (!visible.is_empty()).then_some((group_name, visible))
-        })
-        .collect();
-    let total_visible: usize = visible_groups.iter().map(|(_, items)| items.len()).sum();
+    let visible_groups = use_memo(move || {
+        let needle = filter.read().trim().to_lowercase();
+        let active_scope = scope();
+        let active_phase = phase_filter();
+        CATALOG_GROUPS
+            .iter()
+            .filter_map(|(group_name, entries)| {
+                let visible: Vec<&'static IndexedCatalogEntry> = entries
+                    .iter()
+                    .filter(|item| match active_scope {
+                        ScopeFilter::All => true,
+                        ScopeFilter::Ariadyne => item.entry.origin == EntryOrigin::Ariadyne,
+                        ScopeFilter::Blocks => item.entry.category == "Blocks",
+                    })
+                    .filter(|item| active_phase.is_none_or(|p| item.entry.phase == p))
+                    .filter(|item| {
+                        needle.is_empty()
+                            || item.lower_name.contains(&needle)
+                            || item.lower_title.contains(&needle)
+                            || item.lower_category.contains(&needle)
+                            || item.lower_exports.iter().any(|ex| ex.contains(&needle))
+                    })
+                    .collect();
+                (!visible.is_empty()).then_some((*group_name, visible))
+            })
+            .collect::<Vec<_>>()
+    });
+    let groups_snapshot = visible_groups.read();
+    let total_visible: usize = groups_snapshot.iter().map(|(_, items)| items.len()).sum();
 
     rsx! {
         div { class: "docs-article",
@@ -187,7 +278,7 @@ pub(crate) fn Catalog() -> Element {
                     }
                 }
             } else {
-                for (group_name, visible) in visible_groups {
+                for (group_name, visible) in groups_snapshot.iter() {
                     section { key: "{group_name}", class: "docs-catalog-group",
                         Separator { decorative: true, class: "docs-section-sep" }
                         div { class: "docs-catalog-group-head",
@@ -197,54 +288,12 @@ pub(crate) fn Catalog() -> Element {
                             }
                         }
                         div { class: "docs-catalog-grid",
-                            for entry in visible {
-                                {
-                                    let is_done = entry.status == ComponentStatus::Done;
-                                    let title = display_title(entry.name);
-                                    let desc = examples::guide(entry.name)
-                                        .map(|g| g.description.to_string())
-                                        .unwrap_or_else(|| format!("Ported in Phase {}, Wave {}. Playground coming in Docs M5.", entry.phase, entry.wave));
-                                    let export_count = entry.exports.len();
-                                    let slug = entry.name.to_string();
-                                    rsx! {
-                                        Link {
-                                            key: "{entry.name}",
-                                            to: Route::Component { name: slug },
-                                            class: "docs-catalog-link",
-                                            Card {
-                                                variant: if is_done { CardVariant::Default } else { CardVariant::Cream },
-                                                size: CardSize::Sm,
-                                                lift: is_done,
-                                                class: "docs-catalog-card",
-                                                "data-status": if is_done { "done" } else { "upcoming" },
-                                                CardHeader { class: "docs-catalog-card-top",
-                                                    div { class: "docs-catalog-card-lead",
-                                                        if is_done {
-                                                            ItemAdornment {
-                                                                identity: entry.name,
-                                                                size: ItemAdornmentSize::Sm,
-                                                            }
-                                                        }
-                                                        CardTitle { "{title}" }
-                                                    }
-                                                    if is_done {
-                                                        if entry.origin == EntryOrigin::Ariadyne {
-                                                            Badge { variant: BadgeVariant::OliveSoft, size: BadgeSize::Sm, "{phase_label(entry)}" }
-                                                        } else {
-                                                            Badge { variant: BadgeVariant::PinkSoft, size: BadgeSize::Sm, "Live" }
-                                                        }
-                                                    } else {
-                                                        Badge { variant: BadgeVariant::Cream, size: BadgeSize::Sm, "{phase_label(entry)}" }
-                                                    }
-                                                }
-                                                CardDescription { "{desc}" }
-                                                CardFooter { class: "docs-catalog-card-meta",
-                                                    span { "{entry.name}" }
-                                                    span { "{export_count} exports" }
-                                                }
-                                            }
-                                        }
-                                    }
+                            for item in visible.iter().copied() {
+                                CatalogCard {
+                                    key: "{item.entry.name}",
+                                    entry: item.entry,
+                                    title: item.title.clone(),
+                                    desc: item.desc.clone(),
                                 }
                             }
                         }

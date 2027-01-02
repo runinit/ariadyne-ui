@@ -12,10 +12,10 @@ mod watchlist;
 use crate::{
     brand::{SiteFooter, SiteHeader},
     examples::workflow_custom_theme,
-    theme::use_docs_theme,
 };
 use ariadyne_ui::{
     Slot,
+    motion::BROWSER,
     theme::{Density, MotionPolicy, ROSE_PINE_ATTRIBUTION, ThemeMode, ThemeScope, use_theme},
     ui::{
         Badge, BadgeSize, BadgeVariant, Button, ButtonSize, ButtonVariant, Dialog, DialogClose,
@@ -24,6 +24,7 @@ use ariadyne_ui::{
     },
 };
 use dioxus::prelude::*;
+use std::collections::HashSet;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum WorkflowThemeChoice {
@@ -60,7 +61,9 @@ impl WorkflowThemeChoice {
 pub(crate) fn Workflows() -> Element {
     let custom_spec = use_hook(workflow_custom_theme);
     let extra_themes = use_signal(|| vec![custom_spec.clone()]);
-    let initial_mode = *use_docs_theme().mode.peek();
+    let initial_mode = use_theme()
+        .map(|ctx| *ctx.mode.peek())
+        .unwrap_or(ThemeMode::Light);
 
     let mut theme_choice = use_signal(|| WorkflowThemeChoice::Paper);
     let mut mode_choice = use_signal(move || initial_mode);
@@ -281,6 +284,11 @@ pub(crate) fn Workflows() -> Element {
 
 #[component]
 fn WorkflowWorkspace(mut active_tab: Signal<String>, cut_primary: ReadSignal<bool>) -> Element {
+    let mut visited = use_signal(|| {
+        let mut set = HashSet::new();
+        set.insert("dashboard".to_string());
+        set
+    });
     let theme_ctx = use_theme();
     let active_theme_id = theme_ctx
         .map(|ctx| (ctx.active_theme_id)())
@@ -358,7 +366,12 @@ fn WorkflowWorkspace(mut active_tab: Signal<String>, cut_primary: ReadSignal<boo
         Tabs {
             class: "wf-tabs",
             value: active_tab,
-            on_value_change: move |next: String| active_tab.set(next),
+            on_value_change: move |next: String| {
+                if !visited.peek().contains(&next) {
+                    visited.write().insert(next.clone());
+                }
+                active_tab.set(next);
+            },
             variant: TabsVariant::Pills,
             TabsList {
                 class: "wf-tabs-list",
@@ -411,56 +424,72 @@ fn WorkflowWorkspace(mut active_tab: Signal<String>, cut_primary: ReadSignal<boo
                 value: "dashboard".to_string(),
                 force_mount: true,
                 hidden: current != "dashboard",
-                dashboard::DashboardWorkflow { cut_primary }
+                if !BROWSER || visited.read().contains("dashboard") {
+                    dashboard::DashboardWorkflow { cut_primary }
+                }
             }
             TabsContent {
                 class: "wf-tab-panel",
                 value: "order".to_string(),
                 force_mount: true,
                 hidden: current != "order",
-                order::OrderWorkflow { cut_primary }
+                if !BROWSER || visited.read().contains("order") {
+                    order::OrderWorkflow { cut_primary }
+                }
             }
             TabsContent {
                 class: "wf-tab-panel",
                 value: "login".to_string(),
                 force_mount: true,
                 hidden: current != "login",
-                login::LoginWorkflow { cut_primary }
+                if !BROWSER || visited.read().contains("login") {
+                    login::LoginWorkflow { cut_primary }
+                }
             }
             TabsContent {
                 class: "wf-tab-panel",
                 value: "multi-step".to_string(),
                 force_mount: true,
                 hidden: current != "multi-step",
-                multi_step_form::MultiStepFormWorkflow { cut_primary }
+                if !BROWSER || visited.read().contains("multi-step") {
+                    multi_step_form::MultiStepFormWorkflow { cut_primary }
+                }
             }
             TabsContent {
                 class: "wf-tab-panel",
                 value: "watchlist".to_string(),
                 force_mount: true,
                 hidden: current != "watchlist",
-                watchlist::WatchlistWorkflow { cut_primary, active: current == "watchlist" }
+                if !BROWSER || visited.read().contains("watchlist") {
+                    watchlist::WatchlistWorkflow { cut_primary, active: current == "watchlist" }
+                }
             }
             TabsContent {
                 class: "wf-tab-panel",
                 value: "resources",
                 force_mount: true,
                 hidden: current != "resources",
-                resources::ResourcesWorkflow {}
+                if !BROWSER || visited.read().contains("resources") {
+                    resources::ResourcesWorkflow {}
+                }
             }
             TabsContent {
                 class: "wf-tab-panel",
                 value: "feedback",
                 force_mount: true,
                 hidden: current != "feedback",
-                feedback::FeedbackWorkflow { cut_primary }
+                if !BROWSER || visited.read().contains("feedback") {
+                    feedback::FeedbackWorkflow { cut_primary }
+                }
             }
             TabsContent {
                 class: "wf-tab-panel",
                 value: "releases",
                 force_mount: true,
                 hidden: current != "releases",
-                releases::ReleasesWorkflow {}
+                if !BROWSER || visited.read().contains("releases") {
+                    releases::ReleasesWorkflow {}
+                }
             }
         }
 

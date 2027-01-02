@@ -1,8 +1,8 @@
-//! Standard dashboard with local service data and an optional chart iframe.
+//! Standard dashboard with local service data and an inline bar chart.
 
 use ariadyne_ui::blocks::dashboard::{
-    DashboardLegendItem, DashboardShell, DashboardToolbar, MetricCard, MetricsViewMode,
-    SwitchableMetricsPanel, build_interval_series,
+    DashboardLegendItem, DashboardShell, DashboardToolbar, IntervalMetric, MetricCard,
+    MetricsViewMode, SwitchableMetricsPanel, build_interval_series,
 };
 use ariadyne_ui::{Slot, theme::ChartRole, ui::*};
 use dioxus::prelude::*;
@@ -147,7 +147,7 @@ fn filter_rows(
 }
 
 /// Active fleet totals, independent of the operations search and status filter.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct DashboardSummary {
     active_services: usize,
     total_rpm: u32,
@@ -200,12 +200,16 @@ pub(crate) fn DashboardWorkflow(cut_primary: ReadSignal<bool>) -> Element {
             &query.read(),
         )
     });
-    let scoped = services
-        .iter()
-        .copied()
-        .filter(|row| domain == "all" || row.domain.as_str() == domain)
-        .collect::<Vec<_>>();
-    let summary = compute_summary(&scoped);
+    let scoped = use_memo(move || {
+        let domain = domain_tab.read();
+        rows.read()
+            .iter()
+            .copied()
+            .filter(|row| *domain == "all" || row.domain.as_str() == *domain)
+            .collect::<Vec<_>>()
+    });
+    let summary = use_memo(move || compute_summary(&scoped.read()));
+    let summary_val = summary();
     let visible_items = use_memo(move || {
         let services = rows.read();
         visible
@@ -294,10 +298,10 @@ pub(crate) fn DashboardWorkflow(cut_primary: ReadSignal<bool>) -> Element {
             metrics: rsx! {
                 div { class: "v-block-metrics-grid", "data-testid": "dashboard-summary-cards",
                     for (label, value) in [
-                        ("Active services", summary.active_services.to_string()),
-                        ("Throughput", format!("{} RPM", summary.total_rpm)),
-                        ("Mean p95 latency", format!("{} ms", summary.mean_latency_ms)),
-                        ("Error budget", format!("{}%", summary.error_budget_pct)),
+                        ("Active services", summary_val.active_services.to_string()),
+                        ("Throughput", format!("{} RPM", summary_val.total_rpm)),
+                        ("Mean p95 latency", format!("{} ms", summary_val.mean_latency_ms)),
+                        ("Error budget", format!("{}%", summary_val.error_budget_pct)),
                     ] {
                         MetricCard { key: "{label}", label, value }
                     }
@@ -382,44 +386,87 @@ pub(crate) fn DashboardWorkflow(cut_primary: ReadSignal<bool>) -> Element {
 /// Keep chart switching independent of selection and service actions.
 #[component]
 fn MetricsPanel(domain_tab: String, tick: u32) -> Element {
-    let legend = [
-        (ChartRole::Series1, "Requests"),
-        (ChartRole::Series2, "P95 ms"),
-        (ChartRole::Positive, "Budget"),
-        (ChartRole::Negative, "Alert threshold"),
-    ]
-    .into_iter()
-    .map(|(role, label)| DashboardLegendItem { role, label })
-    .collect::<Vec<_>>();
+    let mut view_mode = use_signal(|| MetricsViewMode::Chart);
+    let legend = use_hook(|| {
+        [
+            (ChartRole::Series1, "Requests"),
+            (ChartRole::Series2, "P95 ms"),
+            (ChartRole::Positive, "Budget"),
+            (ChartRole::Negative, "Alert threshold"),
+        ]
+        .into_iter()
+        .map(|(role, label)| DashboardLegendItem { role, label })
+        .collect::<Vec<_>>()
+    });
+    let series = use_hook(|| {
+        vec![
+            ChartSeries::new("requests", "Requests (k)").with_role(ChartRole::Series1),
+            ChartSeries::new("latency", "P95 ms").with_role(ChartRole::Series2),
+            ChartSeries::new("budget", "Budget %").with_role(ChartRole::Positive),
+        ]
+    });
+    let intervals = use_memo(use_reactive((&domain_tab, &tick), move |(cat, t)| {
+        build_interval_series(&cat, t)
+    }));
+    let chart_data = use_memo(move || {
+        intervals
+            .read()
+            .iter()
+            .copied()
+            .map(|sample: IntervalMetric| {
+                ChartPoint::new(
+                    sample.window,
+                    [
+                        ("requests", Some(f64::from(sample.requests_k))),
+                        ("latency", Some(f64::from(sample.p95_ms))),
+                        ("budget", Some(f64::from(sample.budget_pct))),
+                    ],
+                )
+            })
+            .collect::<Vec<_>>()
+    });
+    let active_mode = view_mode();
     rsx! {
         SwitchableMetricsPanel {
             title: "Last 30 minutes",
-            default_view_mode: MetricsViewMode::Chart,
+            view_mode: Some(active_mode),
+            on_view_mode_change: move |next: MetricsViewMode| view_mode.set(next),
             legend,
             chart_toggle_test_id: "dashboard-view-chart",
             table_toggle_test_id: "dashboard-view-table",
             chart_slot: rsx! {
-                crate::examples::DashboardChartEmbed { category: domain_tab.clone(), tick }
+                if active_mode == MetricsViewMode::Chart {
+                    BarChart {
+                        data: chart_data(),
+                        series,
+                        variant: BarChartVariant::Grouped,
+                        caption: "Service metrics · {domain_tab} · Tick {tick}",
+                        description: "Requests in thousands, p95 latency in milliseconds and remaining error budget in percent at five-minute intervals.",
+                        show_table: false,
+                    }
+                }
             },
             table_slot: rsx! {
-                TableContainer {
-                    Table { "data-testid": "dashboard-chart-table",
-                        TableCaption { "Five-minute intervals · {domain_tab} · Tick {tick}" }
-                        TableHeader {
-                            TableRow {
-                                TableHead { "Window" }
-                                TableHead { numeric: true, "Requests (k)" }
-                                TableHead { numeric: true, "P95 ms" }
-                                TableHead { numeric: true, "Budget %" }
+                if active_mode == MetricsViewMode::Table {
+                    TableContainer {
+                        Table { "data-testid": "dashboard-chart-table",
+                            TableCaption { "Five-minute intervals · {domain_tab} · Tick {tick}" }
+                            TableHeader {
+                                TableRow {
+                                    TableHead { "Window" }
+                                    TableHead { numeric: true, "Requests (k)" }
+                                    TableHead { numeric: true, "P95 ms" }
+                                    TableHead { numeric: true, "Budget %" }
+                                }
                             }
-                        }
-                        TableBody {
-                            for metric in build_interval_series(&domain_tab, tick) {
-                                TableRow { key: "{metric.window}",
-                                    TableCell { "{metric.window}" }
-                                    TableCell { numeric: true, "{metric.requests_k}" }
-                                    TableCell { numeric: true, "{metric.p95_ms}" }
-                                    TableCell { numeric: true, "{metric.budget_pct}" }
+                            TableBody {
+                                for metric in intervals.read().iter().copied() {
+                                    TableRow { key: "{metric.window}",
+                                        TableCell { "{metric.window}" }
+                                        TableCell { numeric: true, "{metric.requests_k}" }
+                                        TableCell { numeric: true, "{metric.p95_ms}" }
+                                        TableCell { numeric: true, "{metric.budget_pct}" }
+                                    }
                                 }
                             }
                         }

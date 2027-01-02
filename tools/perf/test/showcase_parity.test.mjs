@@ -590,7 +590,7 @@ describe("Editorial showcase parity and live theme engine", () => {
     assert.equal(errors.length, 0, `Unexpected runtime errors: ${errors.join(" | ")}`);
   });
 
-  test("Atelier custom theme resolves light and dark across /workflows ThemeScope and embedded chart", async (t) => {
+  test("Atelier custom theme resolves light and dark across /workflows ThemeScope and inlined chart", async (t) => {
     if (requireOrSkipBundle(t, docsBundle)) return;
 
     const errors = [];
@@ -607,107 +607,99 @@ describe("Editorial showcase parity and live theme engine", () => {
         state: "visible",
         timeout: 10000,
       });
-      await waitForDocsReady(page, { expectMainEmbed: false, expectedReadyEmbeds: 1 });
+      await waitForDocsReady(page, { expectMainEmbed: false, expectedReadyEmbeds: 0 });
 
-      const chartFrameHandle = await page.locator(".wf-scope-stage iframe.docs-embed-frame").first().elementHandle();
-      const chartFrame = await chartFrameHandle?.contentFrame();
-      assert.ok(chartFrame, "Expected embedded workflow-dashboard-chart frame on /workflows");
-
-      await page.evaluate(() => {
-        const iframe = document.querySelector(".wf-scope-stage iframe.docs-embed-frame");
-        window.__wfChartDoc = iframe?.contentDocument ?? null;
+      const chartSelector = '.wf-scope-stage svg[data-slot="chart-svg"]';
+      await page.locator(chartSelector).first().waitFor({
+        state: "visible",
+        timeout: 10000,
       });
+      assert.equal(
+        await page.locator(".wf-scope-stage iframe.docs-embed-frame").count(),
+        0,
+        "Expected dashboard chart to be inlined without an iframe on /workflows",
+      );
+
+      await page.evaluate((sel) => {
+        window.__wfChartEl = document.querySelector(sel);
+      }, chartSelector);
 
       await page.locator('[data-testid="wf-theme-custom"]').click();
       await page.waitForFunction(
-        () => {
+        (sel) => {
           const scope = document.querySelector('[data-testid="wf-theme-scope"]');
+          const chart = document.querySelector(sel);
           return (
             scope?.getAttribute("data-theme") === "atelier-custom" &&
-            scope?.getAttribute("data-variant") === "atelier-custom-light"
+            scope?.getAttribute("data-variant") === "atelier-custom-light" &&
+            chart != null &&
+            getComputedStyle(chart).getPropertyValue("--v-canvas").trim().toLowerCase() === "#f6f2ec"
           );
         },
-        undefined,
-        { timeout: 5000 },
-      );
-      await chartFrame.waitForFunction(
-        () => document.documentElement.getAttribute("data-variant") === "atelier-custom-light",
-        undefined,
+        chartSelector,
         { timeout: 5000 },
       );
 
-      const lightState = await page.evaluate(() => {
+      const lightState = await page.evaluate((sel) => {
         const scope = document.querySelector('[data-testid="wf-theme-scope"]');
-        const iframe = document.querySelector(".wf-scope-stage iframe.docs-embed-frame");
-        const doc = iframe?.contentDocument ?? null;
+        const chart = document.querySelector(sel);
         return {
           hostMode: document.documentElement.getAttribute("data-mode"),
           scopeCanvas: scope
             ? getComputedStyle(scope).getPropertyValue("--v-canvas").trim().toLowerCase()
             : null,
-          embedCanvas: doc?.documentElement
-            ? getComputedStyle(doc.documentElement).getPropertyValue("--v-canvas").trim().toLowerCase()
+          chartCanvas: chart
+            ? getComputedStyle(chart).getPropertyValue("--v-canvas").trim().toLowerCase()
             : null,
-          sameDocument: Boolean(window.__wfChartDoc && doc === window.__wfChartDoc),
+          sameChart: Boolean(window.__wfChartEl && chart === window.__wfChartEl),
         };
-      });
+      }, chartSelector);
 
       assert.equal(lightState.hostMode, "light");
       assert.equal(lightState.scopeCanvas, "#f6f2ec", "Expected Atelier custom light canvas on /workflows scope");
-      assert.equal(lightState.embedCanvas, "#f6f2ec", "Expected Atelier custom light canvas in dashboard chart embed");
-      assert.equal(lightState.sameDocument, true, "Switching to Atelier custom must not remount chart iframe");
+      assert.equal(lightState.chartCanvas, "#f6f2ec", "Expected Atelier custom light canvas on inlined dashboard chart");
+      assert.equal(lightState.sameChart, true, "Switching to Atelier custom must not remount inlined chart");
 
       await page.locator('[data-testid="wf-mode-dark"]').click();
       await page.locator('[data-testid="wf-density-compact"]').click();
       await page.locator('[data-testid="wf-motion-reduced"]').click();
 
       await page.waitForFunction(
-        () => {
+        (sel) => {
           const scope = document.querySelector('[data-testid="wf-theme-scope"]');
+          const chart = document.querySelector(sel);
           return (
             scope?.getAttribute("data-mode") === "dark" &&
             scope?.getAttribute("data-variant") === "atelier-custom-dark" &&
             scope?.getAttribute("data-density") === "compact" &&
-            scope?.getAttribute("data-flow") === "off"
+            scope?.getAttribute("data-flow") === "off" &&
+            chart != null &&
+            getComputedStyle(chart).getPropertyValue("--v-canvas").trim().toLowerCase() === "#191614"
           );
         },
-        undefined,
-        { timeout: 5000 },
-      );
-      await chartFrame.waitForFunction(
-        () => {
-          const root = document.documentElement;
-          return (
-            root.getAttribute("data-mode") === "dark" &&
-            root.getAttribute("data-variant") === "atelier-custom-dark" &&
-            root.getAttribute("data-density") === "compact" &&
-            root.getAttribute("data-flow") === "off"
-          );
-        },
-        undefined,
+        chartSelector,
         { timeout: 5000 },
       );
 
-      const darkState = await page.evaluate(() => {
+      const darkState = await page.evaluate((sel) => {
         const scope = document.querySelector('[data-testid="wf-theme-scope"]');
-        const iframe = document.querySelector(".wf-scope-stage iframe.docs-embed-frame");
-        const doc = iframe?.contentDocument ?? null;
+        const chart = document.querySelector(sel);
         return {
           hostMode: document.documentElement.getAttribute("data-mode"),
           scopeCanvas: scope
             ? getComputedStyle(scope).getPropertyValue("--v-canvas").trim().toLowerCase()
             : null,
-          embedCanvas: doc?.documentElement
-            ? getComputedStyle(doc.documentElement).getPropertyValue("--v-canvas").trim().toLowerCase()
+          chartCanvas: chart
+            ? getComputedStyle(chart).getPropertyValue("--v-canvas").trim().toLowerCase()
             : null,
-          sameDocument: Boolean(window.__wfChartDoc && doc === window.__wfChartDoc),
+          sameChart: Boolean(window.__wfChartEl && chart === window.__wfChartEl),
         };
-      });
+      }, chartSelector);
 
       assert.equal(darkState.hostMode, "light", "Workflows ThemeScope must not mutate documentElement data-mode");
       assert.equal(darkState.scopeCanvas, "#191614", "Expected Atelier custom dark canvas on /workflows scope");
-      assert.equal(darkState.embedCanvas, "#191614", "Expected Atelier custom dark canvas in dashboard chart embed");
-      assert.equal(darkState.sameDocument, true, "Switching Atelier custom to dark must not remount chart iframe");
+      assert.equal(darkState.chartCanvas, "#191614", "Expected Atelier custom dark canvas on inlined dashboard chart");
+      assert.equal(darkState.sameChart, true, "Switching Atelier custom to dark must not remount inlined chart");
     } finally {
       await context.close();
     }

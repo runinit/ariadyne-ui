@@ -312,10 +312,18 @@ fn CalendarDemo(default_selection: CalendarSelection, weeks: bool, compact: bool
     let mode = default_selection.mode();
     let mut selection = use_signal(|| seed_calendar_selection(default_selection.clone()));
     let mut last_mode = use_hook(|| CopyValue::new(mode));
-    if mode != *last_mode.peek() {
-        last_mode.set(mode);
-        selection.set(seed_calendar_selection(default_selection));
-    }
+    use_effect(use_reactive(
+        (&mode, &default_selection),
+        move |(next_mode, next_default)| {
+            if next_mode != *last_mode.peek() {
+                last_mode.set(next_mode);
+                ariadyne_ui::hooks::set_if_changed(
+                    selection,
+                    seed_calendar_selection(next_default),
+                );
+            }
+        },
+    ));
     let month = CalendarDate {
         year: 2026,
         month: 9,

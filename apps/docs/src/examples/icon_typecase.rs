@@ -729,12 +729,12 @@ pub(crate) fn IconTypecase(
     // Sync workbench variant/tone overrides when the user changes the top bar selects.
     use_effect(use_reactive((&initial_variant,), move |(v,)| {
         if matches!(v.as_str(), "outline" | "duotone" | "organic") {
-            treatment.set(initial_treatment(&v));
+            ariadyne_ui::hooks::set_if_changed(treatment, initial_treatment(&v));
         }
     }));
     use_effect(use_reactive((&initial_tone_name,), move |(t,)| {
         if matches!(t.as_str(), "current" | "pink" | "blue" | "olive" | "yellow") {
-            tone.set(initial_tone(&t));
+            ariadyne_ui::hooks::set_if_changed(tone, initial_tone(&t));
         }
     }));
 

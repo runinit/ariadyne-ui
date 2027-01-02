@@ -26,10 +26,11 @@ mod workflow_editor_guide;
 use crate::preview::PreviewConfig;
 use dioxus::prelude::*;
 mod frame;
+pub(crate) use frame::EmbedConfig;
+use frame::EmbedFrame;
 #[cfg(test)]
 pub(crate) use frame::initial_embed_height;
 pub(crate) use frame::workflow_custom_theme;
-use frame::{EmbedConfig, EmbedFrame};
 
 /// Extra dropdown axis rendered in the preview workbench strip.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -123,6 +124,28 @@ pub(crate) fn is_inline(name: &str) -> bool {
     !matches!(host_mode(name), ExampleHostMode::EmbedIframe)
 }
 
+/// Builds the [`EmbedConfig`] for a component preview.
+pub(crate) fn embed_config_for(name: &str, config: &PreviewConfig, compact: bool) -> EmbedConfig {
+    EmbedConfig {
+        name: name.into(),
+        variant: config.variant.clone(),
+        size: config.size.clone(),
+        radius: config.radius,
+        tone: config.tone.clone(),
+        appearance: config.appearance.clone(),
+        secondary: config.secondary.clone(),
+        revision: config.revision,
+        compact,
+        widget: None,
+    }
+}
+
+/// Renders the primary preview iframe so the host can keep it warm across inline↔embed routes.
+#[component]
+pub(crate) fn PrimaryEmbed(request: EmbedConfig, #[props(default)] parked: bool) -> Element {
+    rsx! { EmbedFrame { request, parked } }
+}
+
 /// Renders the interactive live example for `name` using `config`.
 pub(crate) fn render_example(name: &str, config: &PreviewConfig, compact: bool) -> Element {
     match host_mode(name) {
@@ -159,18 +182,7 @@ pub(crate) fn render_example(name: &str, config: &PreviewConfig, compact: bool) 
             .unwrap_or_else(|| rsx! { p { "No live example registered for {name}." } }),
         ExampleHostMode::EmbedIframe => {
             if guide(name).is_some() {
-                let request = EmbedConfig {
-                    name: name.into(),
-                    variant: config.variant.clone(),
-                    size: config.size.clone(),
-                    radius: config.radius,
-                    tone: config.tone.clone(),
-                    appearance: config.appearance.clone(),
-                    secondary: config.secondary.clone(),
-                    revision: config.revision,
-                    compact,
-                    widget: None,
-                };
+                let request = embed_config_for(name, config, compact);
                 rsx! { EmbedFrame { request, defer: compact } }
             } else {
                 rsx! { p { "No live example registered for {name}." } }
@@ -250,20 +262,14 @@ pub(crate) fn HeroAssembly() -> Element {
 }
 #[component]
 pub(crate) fn ShapePlayground() -> Element {
-    rsx! {EmbedFrame{request:widget("shape-playground"),lazy:true}}
-}
-
-/// Renders the `ChartRole`-styled Standard Dashboard bar chart inside `docs-embed` so
-/// `apps/docs` stays free of `charts`/`webgl` feature tiers.
-#[component]
-pub(crate) fn DashboardChartEmbed(category: String, tick: u32) -> Element {
-    let request = EmbedConfig {
-        widget: Some("workflow-dashboard-chart".into()),
-        variant: category,
-        secondary: tick.to_string(),
-        ..Default::default()
-    };
-    rsx! { EmbedFrame { request } }
+    rsx! {
+        shape_studio::ShapeStudio {
+            eyebrow: "Anything but square",
+            subtitle: "Choose a contour. Give it depth. Let it breathe between twelve morphing silhouettes.",
+            initial_ambient: true,
+            show_inventory: false,
+        }
+    }
 }
 
 #[cfg(test)]

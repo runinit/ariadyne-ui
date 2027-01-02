@@ -13,12 +13,12 @@ use web_sys::HtmlElement;
 
 const PRESS_HOLD_TICK_MS: f64 = 32.0;
 
-/// Writes `next` into `signal` only when it differs from the current value, returning `true` if
-/// the signal was updated.
+/// Writes `next` into `signal` only when it differs from the current value without subscribing
+/// the caller to `signal`, returning `true` if the signal was updated.
 #[doc(hidden)]
 #[allow(missing_docs)]
 pub fn try_set_if_changed<T: PartialEq + 'static>(mut signal: Signal<T>, next: T) -> bool {
-    if signal.try_read().is_ok_and(|cur| *cur != next)
+    if signal.try_peek().is_ok_and(|cur| *cur != next)
         && let Ok(mut cur) = signal.try_write()
     {
         *cur = next;

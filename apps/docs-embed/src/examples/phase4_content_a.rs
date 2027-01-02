@@ -399,10 +399,12 @@ fn activity_feed_variant_str(variant: ActivityFeedVariant) -> &'static str {
 fn ActivityFeedDemo(variant: ActivityFeedVariant) -> Element {
     let mut look = use_signal(move || variant);
     let mut last_variant = use_hook(|| CopyValue::new(variant));
-    if variant != *last_variant.peek() {
-        last_variant.set(variant);
-        look.set(variant);
-    }
+    use_effect(use_reactive(&variant, move |next_variant| {
+        if next_variant != *last_variant.peek() {
+            last_variant.set(next_variant);
+            ariadyne_ui::hooks::set_if_changed(look, next_variant);
+        }
+    }));
     let mut entries = use_signal(activity_seed_entries);
     let mut added = use_signal(|| false);
     let mut undone = use_signal(|| None::<(usize, ActivityEntry)>);
@@ -1082,10 +1084,12 @@ fn agent_status_button_label(status: AgentStatus) -> &'static str {
 fn AgentStateDemo(status: AgentStatus, size: AgentStateSize) -> Element {
     let mut current_status = use_signal(move || status);
     let mut last_status = use_hook(|| CopyValue::new(status));
-    if status != *last_status.peek() {
-        last_status.set(status);
-        current_status.set(status);
-    }
+    use_effect(use_reactive(&status, move |next_status| {
+        if next_status != *last_status.peek() {
+            last_status.set(next_status);
+            ariadyne_ui::hooks::set_if_changed(current_status, next_status);
+        }
+    }));
     let active = current_status();
     rsx! {
         div { class: "v-agent-state-demo",

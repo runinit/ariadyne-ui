@@ -11,7 +11,6 @@ use crate::{
     preview::PreviewConfig,
     route::Route,
     search::{DocsSearchContext, search_catalog},
-    theme::{DocsThemeContext, read_initial_mode},
 };
 use ariadyne_ui::ui::ScrollbarProvider;
 use dioxus::{
@@ -28,10 +27,7 @@ struct ExampleHostProps {
 
 #[component]
 fn ExampleHost(props: ExampleHostProps) -> Element {
-    let initial_mode = use_hook(read_initial_mode);
-    let theme_mode = use_signal(|| initial_mode);
     let search = DocsSearchContext::new();
-    use_context_provider(|| DocsThemeContext { mode: theme_mode });
     use_context_provider(|| search);
 
     let Some(guide) = examples::guide(&props.name) else {
@@ -56,10 +52,7 @@ struct RouteHostProps {
 
 #[component]
 fn RouteHost(props: RouteHostProps) -> Element {
-    let initial_mode = use_hook(read_initial_mode);
-    let theme_mode = use_signal(|| initial_mode);
     let search = DocsSearchContext::new();
-    use_context_provider(|| DocsThemeContext { mode: theme_mode });
     use_context_provider(|| search);
 
     let path = props.path.clone();
@@ -303,7 +296,7 @@ fn initial_embed_height_reserves_measured_heights() {
     );
     assert_eq!(
         examples::initial_embed_height("bar-chart", None, None, true, false),
-        180
+        674
     );
     assert_eq!(
         examples::initial_embed_height("hero-assembly", None, Some("hero-assembly"), false, false),
@@ -336,7 +329,7 @@ fn top_level_routes_render_via_ssr() {
         landing.contains("Good things"),
         "landing missing hero title"
     );
-    assert!(landing.contains("widget=shape-playground"));
+    assert!(landing.contains("v-shape-studio"));
     assert!(landing.contains("docs-atmosphere"));
     assert!(!landing.contains("widget=atmosphere"));
     assert!(landing.contains("201"), "landing missing live count");
@@ -658,7 +651,7 @@ fn workflows_route_renders_all_eight_reference_workflows_via_ssr() {
         ariadyne_ui::theme::ROSE_PINE_ATTRIBUTION,
         r#"data-testid="dashboard-rows-table""#,
         r#"data-testid="dashboard-live-tick""#,
-        "widget=workflow-dashboard-chart",
+        r#"data-slot="chart-svg""#,
         r#"data-testid="order-price-tick""#,
         r#"data-testid="order-price-input-0""#,
         r#"data-testid="login-email""#,

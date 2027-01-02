@@ -7,6 +7,8 @@ use crate::{
 };
 use ariadyne_ui::{
     Slot,
+    hooks::{ClipboardStatus, set_if_changed, use_clipboard},
+    motion::BROWSER,
     theme::{Density, ThemeMode, ThemeScope},
     ui::{
         Align, AmbientBackground, AmbientBackgroundVariant, AnimatedIcon, Button, ButtonShape,
@@ -401,6 +403,14 @@ pub(crate) struct StageDensity(pub Signal<Density>);
 #[derive(Clone, Copy)]
 pub(crate) struct PrimaryEmbedReady(pub Signal<bool>);
 
+fn default_bg_for(name: &str) -> &'static str {
+    if name.ends_with("-background") || name == "pigment-field" || name == "contour-field" {
+        "plain"
+    } else {
+        "dots"
+    }
+}
+
 #[component]
 pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> Element {
     let mut config = use_signal(|| PreviewConfig::from_guide(guide));
@@ -410,41 +420,95 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
     let mut density = use_signal(|| Density::Standard);
     use_context_provider(|| StageMode(theme));
     use_context_provider(|| StageDensity(density));
-    let mut primary_ready = use_signal(|| examples::is_inline(&name));
+    let primary_ready = use_signal(|| examples::is_inline(&name));
     use_context_provider(|| PrimaryEmbedReady(primary_ready));
-    let default_bg =
-        if name.ends_with("-background") || name == "pigment-field" || name == "contour-field" {
-            "plain"
-        } else {
-            "dots"
-        };
+    let default_bg = default_bg_for(&name);
     let mut background = use_signal(|| default_bg.to_string());
     let mut bg_open = use_signal(|| false);
-    let mut last_name = use_hook(|| CopyValue::new(name.clone()));
+    let last_embed_request = use_signal(|| None::<examples::EmbedConfig>);
+    let mut synced_name = use_hook(|| CopyValue::new(name.clone()));
+    let clipboard = use_clipboard(Some(1800));
     let inline = examples::is_inline(&name);
-    // Reset before deriving the new specimen, including when Back restores a route.
-    if *last_name.read() != name {
-        last_name.set(name.clone());
-        config.set(PreviewConfig::from_guide(guide));
-        tab.set("preview".into());
-        viewport.set("full".into());
-        theme.set("auto".into());
-        density.set(Density::Standard);
-        primary_ready.set(inline);
-        background.set(default_bg.into());
-        bg_open.set(false);
-    }
-    let snapshot = config();
-    let viewport_key = if inline {
-        format!("{name}:{}", snapshot.revision)
+    // Avoid stale-route flash before the reset effect flushes, with zero render-body writes.
+    let stale = *synced_name.peek() != name;
+    let snapshot = if stale {
+        PreviewConfig::from_guide(guide)
     } else {
-        "embedded".to_string()
+        config()
     };
-    let code = examples::example_code(&name, &snapshot);
-    let mode = theme();
+    let active_tab = if stale { "preview".to_string() } else { tab() };
+    let vp = if stale {
+        "full".to_string()
+    } else {
+        viewport()
+    };
+    let mode = if stale { "auto".to_string() } else { theme() };
+    let active_density = if stale { Density::Standard } else { density() };
+    let active_bg = if stale {
+        default_bg.to_string()
+    } else {
+        background()
+    };
+    let active_bg_open = !stale && bg_open();
+    let current_embed_request =
+        (!inline).then(|| examples::embed_config_for(&name, &snapshot, false));
+    use_effect(use_reactive(
+        (&name, &guide),
+        move |(next_name, next_guide)| {
+            if *synced_name.peek() != next_name {
+                synced_name.set(next_name.clone());
+                let next_inline = examples::is_inline(&next_name);
+                let next_cfg = PreviewConfig::from_guide(next_guide);
+                let next_bg = default_bg_for(&next_name);
+                let same_warm_embed = !next_inline
+                    && last_embed_request.peek().as_ref().is_some_and(|prev| {
+                        *prev == examples::embed_config_for(&next_name, &next_cfg, false)
+                    });
+                set_if_changed(config, next_cfg);
+                set_if_changed(tab, "preview".into());
+                set_if_changed(viewport, "full".into());
+                set_if_changed(theme, "auto".into());
+                set_if_changed(density, Density::Standard);
+                set_if_changed(primary_ready, next_inline || same_warm_embed);
+                set_if_changed(background, next_bg.into());
+                set_if_changed(bg_open, false);
+            }
+        },
+    ));
+    use_effect(use_reactive((&current_embed_request,), move |(req,)| {
+        if BROWSER && let Some(req) = req {
+            set_if_changed(last_embed_request, Some(req));
+        }
+    }));
+    let mounted_embed =
+        current_embed_request.or_else(|| if BROWSER { last_embed_request() } else { None });
+    let inline_key = format!("{name}:{}", snapshot.revision);
+    let code_memo = use_memo(use_reactive(
+        (&name, &snapshot, &active_tab),
+        move |(n, cfg, t)| {
+            if BROWSER && t != "code" {
+                String::new()
+            } else {
+                examples::example_code(&n, &cfg)
+            }
+        },
+    ));
+    let code = code_memo();
     let stage_mode_override = use_memo(move || ThemeMode::parse(&theme()));
     let stage_density_override = use_memo(move || Some(density()));
     let copy = code.clone();
+    let copy_name = name.clone();
+    let copy_snapshot = snapshot.clone();
+    let copy_status = (clipboard.status)();
+    let copy_label = if active_tab != "code" && BROWSER {
+        match copy_status {
+            ClipboardStatus::Copied => "Copied",
+            ClipboardStatus::Error => "Copy unavailable",
+            _ => "Copy code",
+        }
+    } else {
+        "Copy code"
+    };
     let has_controls = guide.variants.len() > 1
         || guide.sizes.len() > 1
         || !guide.extra_controls.is_empty()
@@ -454,19 +518,18 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
         "dark" => "Dark",
         _ => "Auto",
     };
-    let density_label = match density() {
+    let density_label = match active_density {
         Density::Standard => "Standard",
         Density::Compact => "Compact",
     };
-    let vp = viewport();
     let vp_label = match vp.as_str() {
         "tablet" => "768px",
         "mobile" => "390px",
         _ => "Full",
     };
-    let bg_label = option_label(&background());
+    let bg_label = option_label(&active_bg);
     let bg_aria = format!("Stage background: {bg_label}");
-    let preview_active = tab() == "preview";
+    let preview_active = active_tab == "preview";
     let hero = name == "hero-button";
     let gallery_axis: Option<(&'static str, &'static [&'static str])> =
         if !hero && guide.variants.len() > 1 {
@@ -493,11 +556,10 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
         background.set(next.to_string());
         bg_open.set(false);
     });
-    // Key transient toolbar UI separately so open overlays leave with the route.
     rsx! {
         Card { variant: CardVariant::Panel, class: "docs-preview",
             Tabs {
-                value: tab,
+                value: active_tab.clone(),
                 on_value_change: move |v: String| {
                     if v != "preview" {
                         bg_open.set(false);
@@ -505,125 +567,130 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
                     tab.set(v);
                 },
                 variant: TabsVariant::Pills,
-                for (route, bg_aria, copy) in [(&name, bg_aria, copy)] {
-                    div { key: "{route}", class: "docs-preview-toolbar",
-                        TabsList { aria_label: "Preview mode",
-                            TabsTrigger { value: "preview",
-                                AnimatedIcon { icon: icons::EYE, size: IconSize::Sm }
-                                "Preview"
-                            }
-                            TabsTrigger { value: "code",
-                                AnimatedIcon { icon: icons::CODE, size: IconSize::Sm }
-                                "Rust RSX"
-                            }
+                div { class: "docs-preview-toolbar",
+                    TabsList { aria_label: "Preview mode",
+                        TabsTrigger { value: "preview",
+                            AnimatedIcon { icon: icons::EYE, size: IconSize::Sm }
+                            "Preview"
                         }
-                        div {
-                            class: "docs-preview-tools",
-                            role: "group",
-                            aria_label: "Example tools",
-                            Popover { open: bg_open, on_open_change: move |v| bg_open.set(v),
-                                PopoverTrigger {
-                                    disabled: !preview_active,
-                                    r#as: move |slot: Slot| rsx! {
-                                        Button {
-                                            size: ButtonSize::Sm,
-                                            variant: ButtonVariant::Ghost,
-                                            class: "docs-tool-btn",
-                                            disabled: !preview_active,
-                                            aria_label: bg_aria.clone(),
-                                            attributes: slot.attributes,
-                                            {slot.children}
-                                        }
-                                    },
-                                    AnimatedIcon { icon: icons::PAINTBRUSH, size: IconSize::Sm }
-                                    "Background"
+                        TabsTrigger { value: "code",
+                            AnimatedIcon { icon: icons::CODE, size: IconSize::Sm }
+                            "Rust RSX"
+                        }
+                    }
+                    div {
+                        class: "docs-preview-tools",
+                        role: "group",
+                        aria_label: "Example tools",
+                        Popover { open: active_bg_open, on_open_change: move |v| bg_open.set(v),
+                            PopoverTrigger {
+                                disabled: !preview_active,
+                                r#as: move |slot: Slot| rsx! {
+                                    Button {
+                                        size: ButtonSize::Sm,
+                                        variant: ButtonVariant::Ghost,
+                                        class: "docs-tool-btn",
+                                        disabled: !preview_active,
+                                        aria_label: bg_aria.clone(),
+                                        attributes: slot.attributes,
+                                        {slot.children}
+                                    }
+                                },
+                                AnimatedIcon { icon: icons::PAINTBRUSH, size: IconSize::Sm }
+                                "Background"
+                            }
+                            PopoverContent {
+                                align: Align::End,
+                                collision_padding: Padding::all(12.0),
+                                class: "docs-bg-popover v-preview-background-picker",
+                                aria_label: "Choose preview background",
+                                div { class: "v-preview-background-picker__heading",
+                                    strong { "Preview backgrounds" }
+                                    span { "Change the canvas. Keep your example." }
                                 }
-                                PopoverContent {
-                                    align: Align::End,
-                                    collision_padding: Padding::all(12.0),
-                                    class: "docs-bg-popover v-preview-background-picker",
-                                    aria_label: "Choose preview background",
-                                    div { class: "v-preview-background-picker__heading",
-                                        strong { "Preview backgrounds" }
-                                        span { "Change the canvas. Keep your example." }
+                                div { class: "v-preview-background-picker__plain",
+                                    BgSwatchButton {
+                                        choice: &BG_PLAIN,
+                                        selected: active_bg == BG_PLAIN.id,
+                                        on_select: select_bg,
                                     }
-                                    div { class: "v-preview-background-picker__plain",
-                                        BgSwatchButton {
-                                            choice: &BG_PLAIN,
-                                            selected: background() == BG_PLAIN.id,
-                                            on_select: select_bg,
+                                }
+                                for &(group_label, choices) in BG_GROUPS {
+                                    div {
+                                        key: "{group_label}",
+                                        class: "v-preview-background-picker__group",
+                                        role: "group",
+                                        aria_label: group_label,
+                                        strong { class: "v-preview-background-picker__group-label",
+                                            "{group_label}"
                                         }
-                                    }
-                                    for &(group_label, choices) in BG_GROUPS {
-                                        div {
-                                            key: "{group_label}",
-                                            class: "v-preview-background-picker__group",
-                                            role: "group",
-                                            aria_label: group_label,
-                                            strong { class: "v-preview-background-picker__group-label",
-                                                "{group_label}"
-                                            }
-                                            div { class: "v-preview-background-picker__choices",
-                                                for choice in choices {
-                                                    BgSwatchButton {
-                                                        key: "{choice.id}",
-                                                        choice,
-                                                        selected: background() == choice.id,
-                                                        on_select: select_bg,
-                                                    }
+                                        div { class: "v-preview-background-picker__choices",
+                                            for choice in choices {
+                                                BgSwatchButton {
+                                                    key: "{choice.id}",
+                                                    choice,
+                                                    selected: active_bg == choice.id,
+                                                    on_select: select_bg,
                                                 }
                                             }
                                         }
                                     }
                                 }
                             }
-                            DocsMotionPanel {
-                                label: "Motion settings".to_string(),
-                                variant: ButtonVariant::Secondary,
-                            }
-                            Tooltip {
-                                TooltipTrigger {
-                                    r#as: move |slot: Slot| rsx! {
-                                        Button {
-                                            size: ButtonSize::Sm,
-                                            variant: ButtonVariant::Ghost,
-                                            class: "docs-tool-btn",
-                                            aria_label: "Reset example",
-                                            attributes: slot.attributes,
-                                            {slot.children}
-                                        }
-                                    },
-                                    onclick: move |_| {
-                                        let revision = config.peek().revision.wrapping_add(1);
-                                        config
-                                            .set(PreviewConfig {
-                                                revision,
-                                                ..PreviewConfig::from_guide(guide)
-                                            });
-                                        theme.set("auto".into());
-                                        density.set(Density::Standard);
-                                        viewport.set("full".into());
-                                        background.set(default_bg.into());
-                                    },
-                                    AnimatedIcon {
-                                        icon: icons::REFRESH_CW,
-                                        size: IconSize::Sm,
+                        }
+                        DocsMotionPanel {
+                            label: "Motion settings".to_string(),
+                            variant: ButtonVariant::Secondary,
+                        }
+                        Tooltip {
+                            TooltipTrigger {
+                                r#as: move |slot: Slot| rsx! {
+                                    Button {
+                                        size: ButtonSize::Sm,
+                                        variant: ButtonVariant::Ghost,
+                                        class: "docs-tool-btn",
+                                        aria_label: "Reset example",
+                                        attributes: slot.attributes,
+                                        {slot.children}
                                     }
-                                    "Reset example"
+                                },
+                                onclick: move |_| {
+                                    let revision = config.peek().revision.wrapping_add(1);
+                                    config
+                                        .set(PreviewConfig {
+                                            revision,
+                                            ..PreviewConfig::from_guide(guide)
+                                        });
+                                    theme.set("auto".into());
+                                    density.set(Density::Standard);
+                                    viewport.set("full".into());
+                                    background.set(default_bg.into());
+                                },
+                                AnimatedIcon {
+                                    icon: icons::REFRESH_CW,
+                                    size: IconSize::Sm,
                                 }
-                                TooltipContent { "Restore example defaults" }
+                                "Reset example"
                             }
+                            TooltipContent { "Restore example defaults" }
                         }
-                        CopyButton {
-                            code: copy.clone(),
-                            aria_label: "Copy code",
-                            "Copy code"
-                        }
+                    }
+                    CopyButton {
+                        code: copy,
+                        aria_label: "Copy code",
+                        onclick: move |event: MouseEvent| {
+                            if BROWSER && *tab.peek() != "code" {
+                                event.prevent_default();
+                                clipboard
+                                    .copy
+                                    .call(examples::example_code(&copy_name, &copy_snapshot));
+                            }
+                        },
+                        "{copy_label}"
                     }
                 }
                 TabsContent { value: "preview",
-                    for route in [&name] {
-                        div { key: "{route}", class: "docs-workbench-controls",
+                    div { class: "docs-workbench-controls",
                             if has_controls {
                                 div { class: "docs-workbench-choices",
                                     if guide.variants.len() > 1 {
@@ -755,7 +822,6 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
                                     "Change the example. Copy takes these settings with it."
                                 }
                             }
-                        }
                     }
                     ThemeScope {
                         class: "docs-preview-stage",
@@ -765,17 +831,29 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
                             class: "docs-stage-bg",
                             aria_hidden: "true",
                             inert: true,
-                            Background { value: background() }
+                            Background { value: active_bg }
                         }
-                        for key in [&viewport_key] {
+                        div {
+                            class: "docs-preview-stack",
+                            style: radius_css_override(snapshot.radius),
                             div {
-                                key: "{key}",
-                                class: "docs-preview-stack",
-                                style: radius_css_override(snapshot.radius),
-                                div {
-                                    class: "docs-preview-viewport",
-                                    "data-viewport": viewport(),
+                                class: "docs-preview-viewport",
+                                "data-viewport": vp,
+                                if let Some(req) = mounted_embed {
                                     div {
+                                        class: "docs-specimen",
+                                        hidden: inline,
+                                        style: inline.then_some("display:none"),
+                                        "data-example": "{req.name}",
+                                        "data-variant": "{req.variant}",
+                                        "data-size": "{req.size}",
+                                        "data-example-role": (!inline).then_some("interactive"),
+                                        examples::PrimaryEmbed { request: req.clone(), parked: inline }
+                                    }
+                                }
+                                if inline {
+                                    div {
+                                        key: "{inline_key}",
                                         class: "docs-specimen",
                                         "data-example": "{name}",
                                         "data-variant": "{snapshot.variant}",
@@ -784,49 +862,49 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
                                         {examples::render_example(&name, &snapshot, false)}
                                     }
                                 }
-                                if let Some((axis_key, options)) = gallery_axis {
-                                    section {
-                                        class: "docs-specimen-section",
-                                        aria_label: "Variants",
-                                        div { class: "docs-specimen-heading",
-                                            h3 { "Variants" }
-                                            Meta { "Compare each treatment. Every example is live." }
-                                        }
-                                        div {
-                                            class: "docs-specimen-gallery",
-                                            "data-example": "{name}",
-                                            "data-compact": if is_compact_grid { "true" } else { "false" },
-                                            for value in options.iter().copied().chain(hero.then_some("capsule")) {
-                                                {
-                                                    let item_cfg = if hero {
-                                                        let (appearance, shape) = match value {
-                                                            "capsule" => ("liquid", "capsule"),
-                                                            "liquid" => ("liquid", "organic"),
-                                                            _ => (value, snapshot.extra("secondary")),
-                                                        };
-                                                        snapshot.with_extra("appearance", appearance).with_extra("secondary", shape)
-                                                    } else if axis_key == "variant" {
-                                                        snapshot.with_variant(value)
-                                                    } else {
-                                                        snapshot.with_extra(axis_key, value)
+                            }
+                            if let Some((axis_key, options)) = gallery_axis {
+                                section {
+                                    class: "docs-specimen-section",
+                                    aria_label: "Variants",
+                                    div { class: "docs-specimen-heading",
+                                        h3 { "Variants" }
+                                        Meta { "Compare each treatment. Every example is live." }
+                                    }
+                                    div {
+                                        class: "docs-specimen-gallery",
+                                        "data-example": "{name}",
+                                        "data-compact": if is_compact_grid { "true" } else { "false" },
+                                        for value in options.iter().copied().chain(hero.then_some("capsule")) {
+                                            {
+                                                let item_cfg = if hero {
+                                                    let (appearance, shape) = match value {
+                                                        "capsule" => ("liquid", "capsule"),
+                                                        "liquid" => ("liquid", "organic"),
+                                                        _ => (value, snapshot.extra("secondary")),
                                                     };
-                                                    let caption = if hero && value == "liquid" { "Organic".to_owned() } else { option_label(value) };
-                                                    rsx! {
-                                                        figure {
-                                                            key: "{name}:{axis_key}:{value}",
-                                                            class: "docs-specimen-card",
-                                                            figcaption { class: "docs-specimen-caption",
-                                                                "{caption}"
-                                                            }
-                                                            div {
-                                                                class: "docs-specimen",
-                                                                "data-example": "{name}",
-                                                                "data-variant": "{item_cfg.variant}",
-                                                                "data-size": "{item_cfg.size}",
-                                                                "data-compact": "true",
-                                                                "data-example-role": "gallery",
-                                                                {examples::render_example(&name, &item_cfg, true)}
-                                                            }
+                                                    snapshot.with_extra("appearance", appearance).with_extra("secondary", shape)
+                                                } else if axis_key == "variant" {
+                                                    snapshot.with_variant(value)
+                                                } else {
+                                                    snapshot.with_extra(axis_key, value)
+                                                };
+                                                let caption = if hero && value == "liquid" { "Organic".to_owned() } else { option_label(value) };
+                                                rsx! {
+                                                    figure {
+                                                        key: "{name}:{axis_key}:{value}",
+                                                        class: "docs-specimen-card",
+                                                        figcaption { class: "docs-specimen-caption",
+                                                            "{caption}"
+                                                        }
+                                                        div {
+                                                            class: "docs-specimen",
+                                                            "data-example": "{name}",
+                                                            "data-variant": "{item_cfg.variant}",
+                                                            "data-size": "{item_cfg.size}",
+                                                            "data-compact": "true",
+                                                            "data-example-role": "gallery",
+                                                            {examples::render_example(&name, &item_cfg, true)}
                                                         }
                                                     }
                                                 }
@@ -839,7 +917,7 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
                     }
                 }
                 TabsContent { value: "code", class: "docs-preview-code",
-                    CodePanel { key: "{name}", label: format!("examples/{name}.rs"), code }
+                    CodePanel { label: format!("examples/{name}.rs"), code }
                 }
             }
         }

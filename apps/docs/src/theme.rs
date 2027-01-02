@@ -1,7 +1,8 @@
-//! Theme state, localStorage persistence, and organic View Transition reveal integration.
+//! Theme persistence and organic View Transition reveal integration backed by `AppearanceProvider`.
 
 use ariadyne_ui::{
     motion::theme_transition::{ThemeChangeDetails, ThemeMode, ThemeRevealOptions, apply_theme},
+    theme::use_theme,
     ui::ThemeToggle,
 };
 use dioxus::prelude::*;
@@ -9,22 +10,14 @@ use dioxus::prelude::*;
 #[cfg(target_arch = "wasm32")]
 const THEME_KEY: &str = "cojeev-docs-theme";
 
-/// Shared theme state provided at the root of the docs app.
-#[derive(Clone, Copy)]
-pub(crate) struct DocsThemeContext {
-    pub(crate) mode: Signal<ThemeMode>,
-}
-
-impl DocsThemeContext {
-    /// Applies a new theme mode, persists it to `localStorage`, and triggers the organic reveal.
-    pub(crate) fn set_mode(mut self, next: ThemeMode, details: Option<ThemeChangeDetails>) {
-        self.mode.set(next);
-        persist_mode(next);
-        let options = ThemeRevealOptions {
-            origin: details.map(|d| d.origin),
-        };
-        apply_theme(next, false, None, options);
-    }
+/// Applies a new theme mode, persists it to `localStorage`, and triggers the organic reveal.
+/// `AppearanceProvider` observes `data-mode` on `<html>` so mode updates happen once.
+pub(crate) fn set_theme_mode(next: ThemeMode, details: Option<ThemeChangeDetails>) {
+    persist_mode(next);
+    let options = ThemeRevealOptions {
+        origin: details.map(|d| d.origin),
+    };
+    apply_theme(next, false, None, options);
 }
 
 /// Reads the initial theme mode from `localStorage` or `prefers-color-scheme`.
@@ -78,12 +71,7 @@ fn persist_mode(_mode: ThemeMode) {
     }
 }
 
-/// Accesses the shared [`DocsThemeContext`].
-pub(crate) fn use_docs_theme() -> DocsThemeContext {
-    use_context::<DocsThemeContext>()
-}
-
-/// Thin wrapper around [`ThemeToggle`] wired to [`DocsThemeContext`].
+/// Thin wrapper around [`ThemeToggle`] driven by `AppearanceProvider`'s [`ThemeContext`].
 #[component]
 pub(crate) fn ThemeControl(
     /// Show the text label beside the morphing icon.
@@ -96,16 +84,17 @@ pub(crate) fn ThemeControl(
     #[props(default)]
     responsive: bool,
 ) -> Element {
-    let theme = use_docs_theme();
-    let current = theme.mode;
+    let mode = use_theme()
+        .map(|ctx| (ctx.mode)())
+        .unwrap_or(ThemeMode::Light);
     rsx! {
         ThemeToggle {
-            mode: current(),
+            mode,
             show_label,
             label: label.map(|text| rsx! { "{text}" }),
             responsive,
             on_mode_change: move |(next, details): (ThemeMode, Option<ThemeChangeDetails>)| {
-                theme.set_mode(next, details);
+                set_theme_mode(next, details);
             },
         }
     }

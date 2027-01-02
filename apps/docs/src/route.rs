@@ -17,6 +17,21 @@ use dioxus::prelude::*;
 /// Top-level layout nested inside [`Router`] so [`DocsSearch`] has router/navigator context.
 #[component]
 pub(crate) fn RootLayout() -> Element {
+    let route = use_route::<Route>();
+    #[cfg(target_arch = "wasm32")]
+    {
+        let mut last_route = use_hook(|| CopyValue::new(route.clone()));
+        use_effect(use_reactive((&route,), move |(next,)| {
+            if *last_route.peek() != next {
+                last_route.set(next);
+                if let Some(window) = web_sys::window() {
+                    window.scroll_to_with_x_and_y(0.0, 0.0);
+                }
+            }
+        }));
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = route;
     rsx! {
         Outlet::<Route> {}
         DocsSearch {}

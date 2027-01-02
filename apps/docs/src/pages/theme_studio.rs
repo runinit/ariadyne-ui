@@ -4,7 +4,6 @@
 use crate::{
     brand::{SiteFooter, SiteHeader},
     code_panel::CodePanel,
-    theme::use_docs_theme,
 };
 use ariadyne_ui::{
     Controlled, Slot,
@@ -12,7 +11,7 @@ use ariadyne_ui::{
     theme::{
         ContrastDiagnostic, Density, MotionPolicy, PORTABLE_THEME_VERSION, PortableThemePreset,
         PresentationPreset, Rgb, ThemeError, ThemeId, ThemeMode, ThemeScope, ThemeSpec,
-        builtin_themes, export_theme_css, find_theme, paper_theme, resolve_theme,
+        builtin_themes, export_theme_css, find_theme, paper_theme, resolve_theme, use_theme,
     },
     ui::{
         Alert, AlertBody, AlertDescription, AlertTitle, AlertVariant, Badge, BadgeSize,
@@ -302,7 +301,9 @@ fn format_diagnostics(diagnostics: &[ContrastDiagnostic]) -> Vec<DiagnosticItem>
 /// Interactive theme studio for tuning palettes, checking WCAG contrast, and exporting CSS/JSON.
 #[component]
 pub(crate) fn ThemeStudio() -> Element {
-    let initial_mode = *use_docs_theme().mode.peek();
+    let initial_mode = use_theme()
+        .map(|ctx| *ctx.mode.peek())
+        .unwrap_or(ThemeMode::Light);
     let initial_spec = paper_theme();
 
     let mut drafts = StudioDrafts {
@@ -363,19 +364,29 @@ pub(crate) fn ThemeStudio() -> Element {
     let current_radius = (drafts.radius)();
     let current_treatment = (drafts.treatment)();
 
-    let resolved_result = resolve_theme(&current_spec, current_mode, current_contrast);
-    let css_result = export_theme_css(&current_spec, current_contrast);
-    let portable_preset = PortableThemePreset::from_theme_spec(
-        &current_spec,
-        current_contrast,
-        Some(current_mode),
-        current_density,
-        current_motion,
-        current_radius,
-        current_treatment,
-    );
-    let json_export = portable_preset.to_json();
-    let json_export_for_load = json_export.clone();
+    let chart_data = use_hook(preview_chart_data);
+    let chart_series = use_hook(preview_chart_series);
+    let resolved_result = use_memo(move || {
+        resolve_theme(
+            &(drafts.active_spec)(),
+            (drafts.mode)(),
+            (drafts.contrast)(),
+        )
+    });
+    let css_result =
+        use_memo(move || export_theme_css(&(drafts.active_spec)(), (drafts.contrast)()));
+    let json_export = use_memo(move || {
+        PortableThemePreset::from_theme_spec(
+            &(drafts.active_spec)(),
+            (drafts.contrast)(),
+            Some((drafts.mode)()),
+            (drafts.density)(),
+            (drafts.motion)(),
+            (drafts.radius)(),
+            (drafts.treatment)(),
+        )
+        .to_json()
+    });
     let contrast_display = current_contrast.round() as i32;
 
     rsx! {
@@ -803,8 +814,8 @@ pub(crate) fn ThemeStudio() -> Element {
                                     }
 
                                     BarChart {
-                                        data: preview_chart_data(),
-                                        series: preview_chart_series(),
+                                        data: chart_data,
+                                        series: chart_series,
                                         variant: BarChartVariant::Grouped,
                                         appearance: Some(ChartAppearance::Analysis),
                                         caption: "Scoped palette chart",
@@ -830,7 +841,7 @@ pub(crate) fn ThemeStudio() -> Element {
 
                             TabsContent { value: "diagnostics",
                                 Stack { gap: Space::Md,
-                                    match &resolved_result {
+                                    match &*resolved_result.read() {
                                         Ok(resolved) => rsx! {
                                             if !resolved.diagnostics().is_empty() {
                                                 Stack { gap: Space::Xs,
@@ -909,7 +920,7 @@ pub(crate) fn ThemeStudio() -> Element {
                             }
 
                             TabsContent { value: "css",
-                                match css_result {
+                                match css_result() {
                                     Ok(css) => rsx! {
                                         CodePanel { label: "theme.css".to_string(), code: css }
                                     },
@@ -926,7 +937,7 @@ pub(crate) fn ThemeStudio() -> Element {
 
                             TabsContent { value: "json",
                                 Stack { gap: Space::Md,
-                                    CodePanel { label: "theme.json".to_string(), code: json_export.clone() }
+                                    CodePanel { label: "theme.json".to_string(), code: json_export() }
                                     Card { variant: CardVariant::Cream, size: CardSize::Sm,
                                         CardHeader {
                                             CardTitle { "Import portable JSON" }
@@ -1004,7 +1015,7 @@ pub(crate) fn ThemeStudio() -> Element {
                                                         variant: ButtonVariant::Outline,
                                                         size: ButtonSize::Sm,
                                                         onclick: move |_| {
-                                                            json_draft.set(json_export_for_load.clone());
+                                                            json_draft.set(json_export.peek().clone());
                                                             json_error.set(None);
                                                             json_notice.set(None);
                                                         },

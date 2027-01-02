@@ -198,57 +198,70 @@ fn NavigationTree(on_select: Option<Callback<()>>) -> Element {
     let is_studio = matches!(current, Route::ThemeStudio {});
     let is_gs = matches!(current, Route::GettingStarted {});
     let count_badge = format!("{live_count}/{total}");
+    let home_link = use_callback(move |slot: Slot| route_slot(Route::Landing {}, slot, on_select));
+    let gs_link =
+        use_callback(move |slot: Slot| route_slot(Route::GettingStarted {}, slot, on_select));
+    let wf_link = use_callback(move |slot: Slot| route_slot(Route::Workflows {}, slot, on_select));
+    let wf_ed_link =
+        use_callback(move |slot: Slot| route_slot(Route::WorkflowEditor {}, slot, on_select));
+    let recipes_link =
+        use_callback(move |slot: Slot| route_slot(Route::Recipes {}, slot, on_select));
+    let hooks_link = use_callback(move |slot: Slot| route_slot(Route::Hooks {}, slot, on_select));
+    let studio_link =
+        use_callback(move |slot: Slot| route_slot(Route::ThemeStudio {}, slot, on_select));
+    let catalog_link =
+        use_callback(move |slot: Slot| route_slot(Route::Catalog {}, slot, on_select));
     rsx! {
         SidebarContent { aria_label: "Component documentation", class: "docs-navigation",
             div { class: "docs-overview-links",
                 SidebarMenuButton {
                     is_active: is_home,
                     class: "docs-nav-item",
-                    r#as: move |slot: Slot| route_slot(Route::Landing {}, slot, on_select),
+                    r#as: home_link,
                     SidebarMenuLabel { "Home" }
                 }
                 SidebarMenuButton {
                     is_active: is_gs,
                     class: "docs-nav-item",
-                    r#as: move |slot: Slot| route_slot(Route::GettingStarted {}, slot, on_select),
+                    r#as: gs_link,
                     SidebarMenuLabel { "Getting started" }
                 }
                 SidebarMenuButton {
                     is_active: is_wf,
                     class: "docs-nav-item",
-                    r#as: move |slot: Slot| route_slot(Route::Workflows {}, slot, on_select),
+                    r#as: wf_link,
                     SidebarMenuLabel { "Workflows" }
                     SidebarMenuBadge { class: "docs-nav-phase", "8" }
                 }
                 SidebarMenuButton {
                     is_active: is_wf_ed,
                     class: "docs-nav-item",
-                    r#as: move |slot: Slot| route_slot(Route::WorkflowEditor {}, slot, on_select),
+                    r#as: wf_ed_link,
                     SidebarMenuLabel { "Graph Editor" }
                 }
                 SidebarMenuButton {
                     is_active: is_recipes,
                     class: "docs-nav-item",
-                    r#as: move |slot: Slot| route_slot(Route::Recipes {}, slot, on_select),
+                    r#as: recipes_link,
                     SidebarMenuLabel { "Recipes" }
                     SidebarMenuBadge { class: "docs-nav-phase", "12" }
                 }
                 SidebarMenuButton {
                     is_active: is_hooks,
                     class: "docs-nav-item",
-                    r#as: move |slot: Slot| route_slot(Route::Hooks {}, slot, on_select),
+                    r#as: hooks_link,
                     SidebarMenuLabel { "Hooks" }
                 }
                 SidebarMenuButton {
                     is_active: is_studio,
                     class: "docs-nav-item",
-                    r#as: move |slot: Slot| route_slot(Route::ThemeStudio {}, slot, on_select),
+                    r#as: studio_link,
                     SidebarMenuLabel { "Studio" }
                 }
                 SidebarMenuButton {
                     is_active: is_catalog,
                     class: "docs-nav-item",
-                    r#as: move |slot: Slot| route_slot(Route::Catalog {}, slot, on_select),
+                    r#as: catalog_link,
                     SidebarMenuLabel { "All components" }
                     SidebarMenuBadge { class: "docs-nav-phase", "{count_badge}" }
                 }
@@ -338,8 +351,15 @@ impl Drop for RailListener {
 fn use_desktop_navigation() -> bool {
     #[cfg(target_arch = "wasm32")]
     {
-        let mut desktop = use_signal(|| true);
+        let desktop = use_signal(|| {
+            !web_sys::window()
+                .and_then(|w| w.match_media("(max-width: 900px)").ok().flatten())
+                .is_some_and(|q| q.matches())
+        });
         use_hook(|| {
+            if *desktop.peek() {
+                return None;
+            }
             let query = web_sys::window()?
                 .match_media("(max-width: 900px)")
                 .ok()??;
@@ -347,14 +367,11 @@ fn use_desktop_navigation() -> bool {
                 return None;
             }
             let listener = Closure::<dyn FnMut()>::new(move || {
-                if !*desktop.peek() {
-                    desktop.set(true);
-                }
+                ariadyne_ui::hooks::set_if_changed(desktop, true);
             });
             query
                 .add_event_listener_with_callback("change", listener.as_ref().unchecked_ref())
                 .ok()?;
-            desktop.set(false);
             Some(std::rc::Rc::new(RailListener(query, listener)))
         });
         desktop()
@@ -500,6 +517,9 @@ pub(crate) fn DocsLayout() -> Element {
     let mut mobile_open = use_signal(|| false);
     let search = use_docs_search();
     let close = use_callback(move |()| mobile_open.set(false));
+    let close_ribbon = use_callback(move |()| {
+        ariadyne_ui::hooks::set_if_changed(compact_index_open, false);
+    });
     let mut search_after_close = use_hook(|| CopyValue::new(false));
     let on_mobile_search = use_callback(move |()| {
         search_after_close.set(true);
@@ -575,6 +595,7 @@ pub(crate) fn DocsLayout() -> Element {
                 id: "docs-navigation",
                 class: "docs-sidebar",
                 "data-morph": "none",
+                "data-morph-isolate": "true",
                 "data-collapsed-style": style.as_str(),
                 "data-compact-index": if ribbon_index_open { "open" } else { "closed" },
                 layout: SidebarLayout::Container,
@@ -677,7 +698,7 @@ pub(crate) fn DocsLayout() -> Element {
                                 class: "docs-navigation-scroll",
                                 r#type: ScrollAreaType::Auto,
                                 variant: ScrollAreaVariant::Plain,
-                                NavigationTree {}
+                                NavigationTree { on_select: close_ribbon }
                             }
                         }
                     }
@@ -765,6 +786,7 @@ pub(crate) fn DocsLayout() -> Element {
                     }
                     ThemeControl { show_label: false }
                     MotionDrawer {
+                        class: "docs-mobile-drawer",
                         title:"Browse components", trigger_label:"Browse", close_label:"Close navigation",
                         width:Some(340.0), open:mobile_open, on_open_change:move |v| mobile_open.set(v),
                         on_close_auto_focus: move |event: ariadyne_ui::ui::MotionDrawerEvent| {
@@ -795,7 +817,11 @@ pub(crate) fn DocsLayout() -> Element {
                 }
             }
 
-            main { id: "docs-main", class: "docs-main", tabindex: "-1",
+            main {
+                id: "docs-main",
+                class: "docs-main",
+                "data-morph-isolate": "true",
+                tabindex: "-1",
                 Outlet::<Route> {}
             }
         }

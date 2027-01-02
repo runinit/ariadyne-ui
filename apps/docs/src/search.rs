@@ -10,6 +10,7 @@ use ariadyne_ui::ui::{
     Dialog, DialogContent, DialogDescription, DialogTitle, Kbd,
 };
 use dioxus::prelude::*;
+use std::sync::LazyLock;
 
 /// Curated starter suggestions shown when the search field is empty.
 const STARTER_SLUGS: &[&str] = &[
@@ -114,6 +115,61 @@ fn normalize(text: &str) -> String {
         .join(" ")
 }
 
+struct IndexedEntry {
+    entry: &'static InventoryEntry,
+    title: String,
+    subtitle: String,
+    norm_slug: String,
+    norm_title: String,
+    norm_desc: String,
+    norm_cat: String,
+    norm_exports: Vec<String>,
+    norm_aliases: Vec<String>,
+    status_rank: u8,
+}
+
+static SEARCH_INDEX: LazyLock<Vec<IndexedEntry>> = LazyLock::new(|| {
+    all_entries()
+        .iter()
+        .copied()
+        .map(|entry| {
+            let title = display_title(entry.name);
+            let subtitle = description_for(entry);
+            let norm_slug = normalize(entry.name);
+            let norm_title = normalize(&title);
+            let norm_desc = normalize(&subtitle);
+            let norm_cat = normalize(entry.category);
+            let norm_exports = entry
+                .exports
+                .iter()
+                .map(|export| normalize(export))
+                .collect();
+            let norm_aliases = SEARCH_ALIASES
+                .iter()
+                .filter(|&&(_, slug)| slug == entry.name)
+                .map(|&(alias, _)| normalize(alias))
+                .collect();
+            let status_rank = if entry.status == ComponentStatus::Done {
+                0
+            } else {
+                1
+            };
+            IndexedEntry {
+                entry,
+                title,
+                subtitle,
+                norm_slug,
+                norm_title,
+                norm_desc,
+                norm_cat,
+                norm_exports,
+                norm_aliases,
+                status_rank,
+            }
+        })
+        .collect()
+});
+
 /// Ranks catalog entries for `query`, placing exact slug/title matches first (mirroring upstream
 /// `exactNameFirst`) and preferring live (`Done`) entries within each relevance tier.
 pub(crate) fn search_catalog(query: &str) -> Vec<SearchResult> {
@@ -121,40 +177,25 @@ pub(crate) fn search_catalog(query: &str) -> Vec<SearchResult> {
     if wanted.is_empty() {
         return STARTER_SLUGS
             .iter()
-            .filter_map(|slug| {
-                all_entries()
-                    .iter()
-                    .copied()
-                    .find(|entry| entry.name == *slug)
-            })
-            .map(|entry| SearchResult {
-                entry,
-                title: display_title(entry.name),
-                subtitle: description_for(entry),
+            .filter_map(|slug| SEARCH_INDEX.iter().find(|item| item.entry.name == *slug))
+            .map(|item| SearchResult {
+                entry: item.entry,
+                title: item.title.clone(),
+                subtitle: item.subtitle.clone(),
             })
             .collect();
     }
 
-    let mut ranked: Vec<(u8, u8, SearchResult)> = Vec::new();
-    for &entry in all_entries() {
-        let title = display_title(entry.name);
-        let norm_slug = normalize(entry.name);
-        let norm_title = normalize(&title);
-        let desc = description_for(entry);
-        let norm_desc = normalize(&desc);
-        let norm_cat = normalize(entry.category);
-        let export_hit = entry
-            .exports
+    let mut ranked: Vec<(u8, u8, &IndexedEntry)> = Vec::new();
+    for item in SEARCH_INDEX.iter() {
+        let export_hit = item
+            .norm_exports
             .iter()
-            .any(|export| normalize(export).contains(&wanted));
+            .any(|export| export.contains(&wanted));
         let mut exact_alias = false;
         let mut partial_alias = false;
-        for &(alias, slug) in SEARCH_ALIASES {
-            if slug != entry.name {
-                continue;
-            }
-            let norm_alias = normalize(alias);
-            if norm_alias == wanted {
+        for norm_alias in &item.norm_aliases {
+            if norm_alias == &wanted {
                 exact_alias = true;
                 break;
             }
@@ -163,35 +204,27 @@ pub(crate) fn search_catalog(query: &str) -> Vec<SearchResult> {
             }
         }
 
-        let tier = if norm_slug == wanted || norm_title == wanted {
+        let tier = if item.norm_slug == wanted || item.norm_title == wanted {
             0
-        } else if exact_alias || norm_slug.starts_with(&wanted) || norm_title.starts_with(&wanted) {
+        } else if exact_alias
+            || item.norm_slug.starts_with(&wanted)
+            || item.norm_title.starts_with(&wanted)
+        {
             1
-        } else if partial_alias || norm_slug.contains(&wanted) || norm_title.contains(&wanted) {
+        } else if partial_alias
+            || item.norm_slug.contains(&wanted)
+            || item.norm_title.contains(&wanted)
+        {
             2
         } else if export_hit {
             3
-        } else if norm_cat.contains(&wanted) || norm_desc.contains(&wanted) {
+        } else if item.norm_cat.contains(&wanted) || item.norm_desc.contains(&wanted) {
             4
         } else {
             continue;
         };
 
-        let status_rank = if entry.status == ComponentStatus::Done {
-            0
-        } else {
-            1
-        };
-
-        ranked.push((
-            tier,
-            status_rank,
-            SearchResult {
-                entry,
-                title,
-                subtitle: desc,
-            },
-        ));
+        ranked.push((tier, item.status_rank, item));
     }
 
     ranked.sort_by(|a, b| {
@@ -199,7 +232,15 @@ pub(crate) fn search_catalog(query: &str) -> Vec<SearchResult> {
             .then(a.1.cmp(&b.1))
             .then(a.2.title.cmp(&b.2.title))
     });
-    ranked.into_iter().take(24).map(|(_, _, r)| r).collect()
+    ranked
+        .into_iter()
+        .take(24)
+        .map(|(_, _, item)| SearchResult {
+            entry: item.entry,
+            title: item.title.clone(),
+            subtitle: item.subtitle.clone(),
+        })
+        .collect()
 }
 
 fn description_for(entry: &InventoryEntry) -> String {
@@ -263,7 +304,18 @@ pub(crate) fn DocsSearch() -> Element {
         });
     }
 
-    let results = search_catalog(&query());
+    let is_open = (search.open)();
+    use_effect(use_reactive((&is_open,), move |(open,)| {
+        if !open {
+            ariadyne_ui::hooks::set_if_changed(query, String::new());
+        }
+    }));
+
+    let results = if is_open {
+        search_catalog(&query())
+    } else {
+        Vec::new()
+    };
     rsx! {
         Dialog {
             open: search.open,
@@ -271,46 +323,48 @@ pub(crate) fn DocsSearch() -> Element {
             DialogContent { show_close_button: true, class: "docs-search-dialog",
                 DialogTitle { "Explore Ariadyne UI" }
                 DialogDescription { "Find a component or an exported symbol." }
-                // The catalog already ranks and filters by exports and guide metadata.
-                Command {
-                    label: "Search components".to_string(),
-                    should_filter: false,
-                    r#loop: true,
-                    CommandInput {
-                        placeholder: "Search components…",
-                        aria_label: "Search components",
-                        value: query,
-                        on_value_change: move |next| query.set(next),
-                    }
-                    CommandList { label: "Search results",
-                        CommandEmpty { "No matching components." }
-                        CommandGroup { heading: "Components".to_string(),
-                            for hit in results {
-                                CommandItem {
-                                    key: "{query}:{hit.entry.name}",
-                                    value: hit.entry.name.to_string(),
-                                    on_select: move |name: String| {
-                                        search.close_search();
-                                        query.set(String::new());
-                                        nav.push(Route::Component { name });
-                                    },
-                                    span { class: "docs-search-item-body",
-                                        strong { "{hit.title}" }
-                                        small { "{hit.subtitle}" }
-                                    }
-                                    CommandShortcut {
-                                        Kbd { "↵" }
+                if is_open {
+                    // The catalog already ranks and filters by exports and guide metadata.
+                    Command {
+                        label: "Search components".to_string(),
+                        should_filter: false,
+                        r#loop: true,
+                        CommandInput {
+                            placeholder: "Search components…",
+                            aria_label: "Search components",
+                            value: query,
+                            on_value_change: move |next| query.set(next),
+                        }
+                        CommandList { label: "Search results",
+                            CommandEmpty { "No matching components." }
+                            CommandGroup { heading: "Components".to_string(),
+                                for hit in results {
+                                    CommandItem {
+                                        key: "{hit.entry.name}",
+                                        value: hit.entry.name.to_string(),
+                                        on_select: move |name: String| {
+                                            search.close_search();
+                                            query.set(String::new());
+                                            nav.push(Route::Component { name });
+                                        },
+                                        span { class: "docs-search-item-body",
+                                            strong { "{hit.title}" }
+                                            small { "{hit.subtitle}" }
+                                        }
+                                        CommandShortcut {
+                                            Kbd { "↵" }
+                                        }
                                     }
                                 }
                             }
                         }
                     }
-                }
-                div { class: "docs-search-footer",
-                    Kbd { "↑ ↓" }
-                    "Navigate"
-                    Kbd { "Esc" }
-                    "Close"
+                    div { class: "docs-search-footer",
+                        Kbd { "↑ ↓" }
+                        "Navigate"
+                        Kbd { "Esc" }
+                        "Close"
+                    }
                 }
             }
         }

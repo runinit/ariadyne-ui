@@ -1122,7 +1122,7 @@ fn InputOtpExample(config: PreviewConfig, compact: bool) -> Element {
                 (false, "disabled") => "48",
                 _ => "",
             };
-            code.set(next_seed.to_string());
+            ariadyne_ui::hooks::set_if_changed(code, next_seed.to_string());
         },
     ));
 
@@ -1719,12 +1719,15 @@ fn FieldExample(config: PreviewConfig, compact: bool) -> Element {
     let mut email = use_signal(|| "ada@example.com".to_string());
 
     use_effect(use_reactive((&variant_invalid,), move |(invalid_mode,)| {
-        name.set(if invalid_mode {
-            "ab".to_string()
-        } else {
-            "Personal space".to_string()
-        });
-        checked.set(invalid_mode);
+        ariadyne_ui::hooks::set_if_changed(
+            name,
+            if invalid_mode {
+                "ab".to_string()
+            } else {
+                "Personal space".to_string()
+            },
+        );
+        ariadyne_ui::hooks::set_if_changed(checked, invalid_mode);
     }));
 
     let layout = match config.extra("secondary") {

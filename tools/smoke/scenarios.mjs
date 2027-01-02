@@ -23,15 +23,11 @@ export const scenarios = [
 
     const studioWrap = page.locator(".launch-shape-studio-wrap");
     await studioWrap.scrollIntoViewIfNeeded();
-    await waitEmbeds(page, { onlyInView: true });
-    await studioWrap.locator("iframe.docs-embed-frame").first().waitFor();
-    const studioFrame = page.frameLocator(".launch-shape-studio-wrap iframe.docs-embed-frame").first();
-    const artwork = studioFrame.locator('[data-slot="shape-artwork"] path').first();
-    await studioFrame.locator('[data-slot="shape-artwork"] path[d]:not([d=""])').first().waitFor({ state: "attached" });
+    const artwork = studioWrap.locator('[data-slot="shape-artwork"] path').first();
+    await studioWrap.locator('[data-slot="shape-artwork"] path[d]:not([d=""])').first().waitFor({ state: "attached" });
     const path1 = await artwork.getAttribute("d");
     await page.waitForFunction((before) => {
-      const frame = document.querySelector(".launch-shape-studio-wrap iframe.docs-embed-frame");
-      const d = frame?.contentDocument?.querySelector('[data-slot="shape-artwork"] path')?.getAttribute("d");
+      const d = document.querySelector('.launch-shape-studio-wrap [data-slot="shape-artwork"] path')?.getAttribute("d");
       return d && d !== before;
     }, path1, { timeout: 5000 });
     const path2 = await artwork.getAttribute("d");

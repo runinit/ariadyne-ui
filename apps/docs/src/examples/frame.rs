@@ -2,11 +2,11 @@
 #[path = "../../../docs-embed/src/config.rs"]
 #[allow(dead_code)] // The host only needs the encoding half of the protocol.
 mod config;
-use crate::{
-    preview::{PrimaryEmbedReady, StageDensity, StageMode},
-    theme::use_docs_theme,
+use crate::preview::{PrimaryEmbedReady, StageDensity, StageMode};
+use ariadyne_ui::{
+    hooks::set_if_changed,
+    theme::{Density, MotionPolicy, ThemeMode},
 };
-use ariadyne_ui::theme::{Density, MotionPolicy, ThemeMode};
 pub(crate) use config::{EmbedConfig, workflow_custom_theme};
 use dioxus::prelude::*;
 use wasm_bindgen::{JsCast, closure::Closure};
@@ -54,6 +54,14 @@ pub(crate) fn initial_embed_height(
                 502
             }
         }
+        _ if compact && name == "radar-chart" => match variant {
+            Some("ledger") => 675,
+            _ => 695,
+        },
+        _ if compact && name.ends_with("chart") => match variant {
+            Some("ledger") => 654,
+            _ => 674,
+        },
         _ if compact => 180,
         _ if name == "agent-chat" => 520,
         _ if name == "table" => 500,
@@ -171,12 +179,16 @@ struct Handoff {
     displayed_route: Option<u32>,
     ready: bool,
     recoveries: u32,
+    remount_key: u32,
 }
 
 impl Handoff {
     fn advance(&mut self, changed_route: bool) {
         self.id += 1;
-        self.route += u32::from(changed_route);
+        if changed_route {
+            self.route += 1;
+            self.recoveries = 0;
+        }
         self.ready = false;
     }
 
@@ -186,6 +198,7 @@ impl Handoff {
         }
         self.displayed_route = Some(self.route);
         self.ready = true;
+        self.recoveries = 0;
         true
     }
 
@@ -220,15 +233,15 @@ pub(super) fn EmbedFrame(
     request: EmbedConfig,
     #[props(default)] lazy: bool,
     #[props(default)] defer: bool,
+    #[props(default)] parked: bool,
 ) -> Element {
-    let global = use_docs_theme().mode;
     let theme_ctx = ariadyne_ui::theme::use_theme();
     let stage_mode_override = try_consume_context::<StageMode>()
         .map(|stage| (stage.0)())
         .and_then(|m| ThemeMode::parse(&m));
     let effective_mode = stage_mode_override
-        .or_else(|| theme_ctx.and_then(|ctx| (ctx.preferences)().mode))
-        .unwrap_or_else(&*global);
+        .or_else(|| theme_ctx.map(|ctx| (ctx.mode)()))
+        .unwrap_or(ThemeMode::Light);
     let stage_density_override = try_consume_context::<StageDensity>().map(|stage| (stage.0)());
     let effective_density = stage_density_override.unwrap_or_else(|| {
         theme_ctx
@@ -330,16 +343,21 @@ pub(super) fn EmbedFrame(
         overlay,
     );
     let mut height = use_signal(|| initial_height);
-    let mut latest_query = use_hook(|| CopyValue::new(String::new()));
-    let mut latest_mode = use_hook(|| CopyValue::new(String::new()));
+    let mut latest_query = use_hook(|| CopyValue::new(query.clone()));
+    let mut latest_mode = use_hook(|| CopyValue::new(mode.to_string()));
     let mut latest_name = use_hook(|| CopyValue::new(request.name.clone()));
     let mut latest_presentation = use_hook(|| CopyValue::new(presentation.clone()));
-    let mut handoff = use_signal(Handoff::default);
+    // Start at id=1 without a cold-boot render mutation so docs-embed answers with MOUNTED(1, h).
+    let mut handoff = use_signal(|| Handoff {
+        id: 1,
+        ..Handoff::default()
+    });
     let mut timer = use_hook(|| CopyValue::new(None::<Deadline>));
     let mut activated = use_signal(|| hash_match);
     let mut focus_on_load = use_signal(|| FocusTransferMode::None);
     let mut mounted_src = use_signal(|| hash_match.then(|| initial_src.clone()));
     let mut slot_el = use_signal(|| None::<web_sys::Element>);
+    let mut pending_listening = use_hook(|| CopyValue::new(Vec::<wasm_bindgen::JsValue>::new()));
     #[cfg(target_arch = "wasm32")]
     let observer_guard = use_hook(|| CopyValue::new(None::<ObserverGuard>));
     let notify_primary = if !defer && !request.compact && request.widget.is_none() {
@@ -347,7 +365,7 @@ pub(super) fn EmbedFrame(
     } else {
         None
     };
-    if *latest_query.read() != query {
+    if !parked && *latest_query.read() != query {
         let changed_route = *latest_name.read() != request.name;
         latest_name.set(request.name.clone());
         latest_query.set(query.clone());
@@ -358,8 +376,8 @@ pub(super) fn EmbedFrame(
         if changed_route {
             height.set(initial_height);
         }
-        if let Some(mut ready) = notify_primary {
-            ready.0.set(false);
+        if let Some(ready) = notify_primary {
+            set_if_changed(ready.0, false);
         }
     } else if *latest_presentation.read() != presentation {
         // Presentation edits (mode, palette, contrast) travel over a separate message
@@ -439,16 +457,44 @@ pub(super) fn EmbedFrame(
         if !state.reply(reply_id, mounted) {
             return;
         }
-        let next = px.clamp(if overlay { 360 } else { 160 }, max_h);
-        if next != *height.peek() {
-            height.set(next);
+        if px > 0 {
+            let next = px.clamp(if overlay { 360 } else { 160 }, max_h);
+            if next != *height.peek() {
+                height.set(next);
+            }
         }
         if mounted && !handoff.peek().ready {
             timer.set(None);
             handoff.set(state);
-            if let Some(mut ready) = notify_primary {
-                ready.0.set(true);
+            if let Some(ready) = notify_primary {
+                set_if_changed(ready.0, true);
             }
+        } else if state.recoveries != handoff.peek().recoveries {
+            handoff.write().recoveries = state.recoveries;
+        }
+    });
+    let on_frame_mounted = use_callback(move |el: Option<HtmlIFrameElement>| {
+        let matched_early = el
+            .as_ref()
+            .and_then(HtmlIFrameElement::content_window)
+            .is_some_and(|child| {
+                let child_js: &wasm_bindgen::JsValue = child.unchecked_ref();
+                let mut pending = pending_listening.write();
+                if let Some(pos) = pending.iter().position(|src| src == child_js) {
+                    pending.swap_remove(pos);
+                    true
+                } else {
+                    false
+                }
+            });
+        frame.set(el);
+        if matched_early {
+            listening.set(true);
+            send.call(());
+            let pres = latest_presentation.read().clone();
+            send_presentation.call(pres);
+        } else if *listening.read() && !handoff.peek().ready {
+            send.call(());
         }
     });
     let recover = use_callback({
@@ -456,17 +502,28 @@ pub(super) fn EmbedFrame(
         move |expired| {
             if handoff.peek().pending(expired) {
                 listening.set(false);
+                pending_listening.write().clear();
                 frame.set(None);
                 let query = latest_query.read().clone();
                 let mode = latest_mode.read().clone();
                 src.set(format!("{prefix}/embed/?{query}&mode={mode}"));
                 height.set(initial_height);
-                handoff.write().recoveries += 1;
+                let mut state = handoff.write();
+                state.recoveries += 1;
+                state.remount_key += 1;
             }
         }
     });
-    use_effect(use_reactive((&id,), move |(id,)| {
-        send.call(());
+    use_effect(use_reactive((&id, &parked), move |(id, is_parked)| {
+        if is_parked {
+            timer.set(None);
+            return;
+        }
+        if !handoff.peek().ready {
+            send.call(());
+        } else if let Some(ready) = notify_primary {
+            set_if_changed(ready.0, true);
+        }
         if notify_primary.is_some() && handoff.peek().pending(id) {
             timer.set(deadline(id, recover));
         }
@@ -481,7 +538,7 @@ pub(super) fn EmbedFrame(
     );
     use_hook(|| {
         std::rc::Rc::new(if cfg!(target_arch = "wasm32") {
-            listen(frame, receive)
+            listen(frame, pending_listening, receive)
         } else {
             None
         })
@@ -609,7 +666,7 @@ pub(super) fn EmbedFrame(
                             }
                             #[cfg(not(target_arch = "wasm32"))]
                             let _ = mode;
-                            frame.set(el);
+                            on_frame_mounted.call(el);
                         },
                     }
                 } else {
@@ -629,10 +686,13 @@ pub(super) fn EmbedFrame(
         }
     } else {
         let primary = notify_primary.is_some();
+        let show_primary_attrs = primary && !parked;
         let ready = current.ready;
-        let hide = primary && current.route != 0 && current.displayed_route != Some(current.route);
+        let hide = show_primary_attrs
+            && current.route != 0
+            && current.displayed_route != Some(current.route);
         rsx! {
-            for generation in [current.recoveries] {
+            for generation in [current.remount_key] {
                 iframe {
                     key: "{generation}",
                     class: "docs-embed-frame",
@@ -640,13 +700,17 @@ pub(super) fn EmbedFrame(
                     src: src(),
                     "loading": if lazy { "lazy" } else { "eager" },
                     height: "{height}",
-                    "data-request": primary.then_some(id),
-                    "data-ready": primary.then_some(if ready { "true" } else { "false" }),
-                    "data-recoveries": primary.then_some(generation),
+                    "data-request": show_primary_attrs.then_some(id),
+                    "data-ready": show_primary_attrs.then_some(if ready { "true" } else { "false" }),
+                    "data-recoveries": show_primary_attrs.then_some(current.recoveries),
                     visibility: hide.then_some("hidden"),
                     onmounted: move |event| {
-                        frame.set(event.data().downcast::<web_sys::Element>().cloned()
-                            .and_then(|el| el.dyn_into().ok()));
+                        let el = event
+                            .data()
+                            .downcast::<web_sys::Element>()
+                            .cloned()
+                            .and_then(|el| el.dyn_into().ok());
+                        on_frame_mounted.call(el);
                     },
                 }
             }
@@ -662,19 +726,37 @@ impl Drop for Listener {
             .remove_event_listener_with_callback("message", self.1.as_ref().unchecked_ref());
     }
 }
-fn listen(frame: Signal<Option<HtmlIFrameElement>>, receive: Callback<String>) -> Option<Listener> {
+fn listen(
+    frame: Signal<Option<HtmlIFrameElement>>,
+    pending_listening: CopyValue<Vec<wasm_bindgen::JsValue>>,
+    receive: Callback<String>,
+) -> Option<Listener> {
     let window = web_sys::window()?;
     let origin = window.location().origin().ok()?;
     let handler = Closure::wrap(Box::new(move |event: MessageEvent| {
-        if event.origin() == origin
-            && let Some(child) = frame
-                .peek()
-                .as_ref()
-                .and_then(HtmlIFrameElement::content_window)
-            && event.source().as_ref() == Some(child.unchecked_ref())
-            && let Some(data) = event.data().as_string()
+        if event.origin() != origin {
+            return;
+        }
+        let Some(data) = event.data().as_string() else {
+            return;
+        };
+        if let Some(child) = frame
+            .peek()
+            .as_ref()
+            .and_then(HtmlIFrameElement::content_window)
         {
-            receive.call(data);
+            if event.source().as_ref() == Some(child.unchecked_ref()) {
+                receive.call(data);
+            }
+        } else if data == config::LISTENING
+            && let Some(source) = event.source()
+        {
+            let source_js: &wasm_bindgen::JsValue = source.unchecked_ref();
+            let mut pending_listening = pending_listening;
+            let mut pending = pending_listening.write();
+            if !pending.iter().any(|existing| existing == source_js) {
+                pending.push(source_js.clone());
+            }
         }
     }) as Box<dyn Fn(_)>);
     window
@@ -726,6 +808,24 @@ mod tests {
         assert!(state.pending(4));
         state.recoveries += 1;
         assert!(!state.pending(4));
+    }
+
+    #[test]
+    fn recoveries_reset_on_reply_or_route_change_without_resetting_remount_key() {
+        let mut state = Handoff {
+            id: 1,
+            remount_key: 1,
+            recoveries: 1,
+            ..Handoff::default()
+        };
+        assert!(state.reply(1, true));
+        assert_eq!(state.recoveries, 0);
+        assert_eq!(state.remount_key, 1);
+
+        state.recoveries = 1;
+        state.advance(true);
+        assert_eq!(state.recoveries, 0);
+        assert_eq!(state.remount_key, 1);
     }
 
     #[test]
