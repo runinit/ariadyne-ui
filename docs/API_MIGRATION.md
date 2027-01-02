@@ -302,10 +302,11 @@ Verified on `f5e59089` (`main`, post-[ADR-003](adr/ADR-003-drop-dioxus-primitive
 ### Release Checklist
 
 - [x] `just check` passes (formatting, native & wasm32 Clippy with `-D warnings`, unit & integration tests, rustdoc, generated CSS/token checks)
-- [x] `just check-features` passes across all 7 Cargo feature tiers on native and `wasm32-unknown-unknown`
+- [x] `just check-features` passes across all 8 Cargo feature tiers (including opt-in `grid`) on native and `wasm32-unknown-unknown`
 - [x] `just doc` builds with zero warnings across `--all-features`
-- [x] `just check-snippets` passes (`doc_snippets` across `primitives`, `core`, `overlays`, `charts`, `full`, plus displayed Code tab snippets)
+- [x] `just check-snippets` passes (`doc_snippets` across `primitives`, `core`, `overlays`, `charts`, `grid`, `full`, plus displayed Code tab snippets)
 - [x] Minimal-consumer Wasm payload (`primitives` / `core`) verified free of unconditional theme/icon tables and `dioxus-primitives` (`just wasm-budget --json`)
 - [x] External Dioxus consumer clean Git install (`primitives`, `overlays`, `embedded-styles`, `full`) and `1b2f5f60 → f5e59089` upgrade verified
 - [x] Attribution and license notices verified in [LICENSE](../LICENSE), [NOTICES.txt](../NOTICES.txt), and bundled font OFL files
-- [ ] `just verify` (full optimized `-Oz` release docs, gallery, hydration, and Pages-path smoke) and final release tag / `publish = true` decision
+- [x] `just verify` passed locally (10/10 stages, 0 skips: `-Oz` release docs, gallery, hydration, and Pages-path smoke with `wasm-opt version 134`)
+- [ ] Final release tag and `publish = true` decision (10 workspace crates in topological order)
