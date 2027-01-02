@@ -6,14 +6,5 @@
   font-size: var(--fs-control);
 }
 .v-rating__heading { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-3); }
-.v-rating__stars,
-.v-rating .v-rating__group { display: flex; flex-wrap: wrap; gap: 0; }
-.v-rating .v-rating__item[data-slot] {
-  justify-content: center;
-  min-width: var(--hit-min);
-  min-height: var(--hit-min);
-  padding: 0;
-  border-radius: var(--r-sm);
-}
-.v-rating__item [data-slot="radio-group-indicator"] { display: none; }
+.v-rating__stars { display: flex; flex-wrap: wrap; gap: 0; }
 .v-rating .v-icon { width: 26px; height: 26px; }

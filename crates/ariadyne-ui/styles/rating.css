@@ -1,10 +1,17 @@
-/* deviates: Original ARIADYNE star treatment for the existing radio group. */
+/* deviates: Original ARIADYNE star treatment overriding RadioGroup layout/indicator in @layer cojeev-states. */
 .v-rating { color: var(--v-text); }
 .v-rating__summary { color: var(--v-text-2); }
+.v-rating .v-rating__group { display: flex; flex-wrap: wrap; gap: 0; }
 .v-rating .v-rating__item[data-slot] {
+  justify-content: center;
+  min-width: var(--hit-min);
+  min-height: var(--hit-min);
+  padding: 0;
+  border-radius: var(--r-sm);
   color: var(--v-edge);
   transition: background-color var(--t-micro) var(--enter), color var(--t-micro) var(--enter), transform var(--t-micro) var(--enter);
 }
+.v-rating__item [data-slot="radio-group-indicator"] { display: none; }
 .v-rating .v-rating__item[data-slot]:hover:not(:disabled) {
   background: var(--v-beige-2);
   color: var(--v-text);

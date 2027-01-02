@@ -2238,7 +2238,7 @@ html:has(.docs-shell) {
 }
 
 .docs-preview-stage[data-ground="ink"]
-  :is(.docs-specimen-heading > [data-slot="meta"], .docs-specimen-caption) {
+  :is(.docs-specimen-heading > .v-meta, .docs-specimen-caption) {
   color: var(--sidebar-muted);
 }
 

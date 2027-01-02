@@ -2062,24 +2062,6 @@ color-scheme:dark;
   overflow-wrap: anywhere;
   font-size: var(--fs-control);
 }
-.v-color-swatch-picker .v-color-swatch-picker__group {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-}
-.v-color-swatch-picker .v-color-swatch-picker__item[data-slot] {
-  flex-direction: column;
-  gap: var(--s-1);
-  max-width: 100%;
-  min-width: var(--hit-min);
-  min-height: var(--hit-min);
-  padding: var(--s-1) var(--s-2);
-  border: 2px solid transparent;
-  font-size: var(--fs-meta);
-  text-align: center;
-  border-radius: var(--r-sm);
-}
-.v-color-swatch-picker__item [data-slot="radio-group-indicator"] { display: none; }
 .v-combo[data-slot="combobox"] {
   position: relative;
 }
@@ -3043,15 +3025,7 @@ div[data-slot="field-group"] {
   font-size: var(--fs-control);
 }
 .v-rating__heading { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-3); }
-.v-rating__stars, .v-rating .v-rating__group { display: flex; flex-wrap: wrap; gap: 0; }
-.v-rating .v-rating__item[data-slot] {
-  justify-content: center;
-  min-width: var(--hit-min);
-  min-height: var(--hit-min);
-  padding: 0;
-  border-radius: var(--r-sm);
-}
-.v-rating__item [data-slot="radio-group-indicator"] { display: none; }
+.v-rating__stars { display: flex; flex-wrap: wrap; gap: 0; }
 .v-rating .v-icon { width: 26px; height: 26px; }
 .v-resizable {
   isolation: isolate;
@@ -10129,11 +10103,28 @@ div[data-slot="field-group"] {
 .v-color-swatch {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--v-ink) 12%, transparent);
 }
-/* deviates: Original ARIADYNE compact palette using RadioGroup. */
+/* deviates: Original ARIADYNE compact palette overriding RadioGroup layout/indicator in @layer cojeev-states. */
 .v-color-swatch-picker { color: var(--v-text); }
+.v-color-swatch-picker .v-color-swatch-picker__group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
 .v-color-swatch-picker .v-color-swatch-picker__item[data-slot] {
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--s-1);
+  max-width: 100%;
+  min-width: var(--hit-min);
+  min-height: var(--hit-min);
+  padding: var(--s-1) var(--s-2);
+  border: 2px solid transparent;
+  font-size: var(--fs-meta);
+  text-align: center;
+  border-radius: var(--r-sm);
   transition: background-color var(--t-micro) var(--enter), border-color var(--t-micro) var(--enter), color var(--t-micro) var(--enter);
 }
+.v-color-swatch-picker__item [data-slot="radio-group-indicator"] { display: none; }
 .v-color-swatch-picker .v-color-swatch-picker__item[data-slot]:hover:not(:disabled) {
   background: var(--v-beige-2);
 }
@@ -14296,13 +14287,20 @@ div[data-slot="field-group"] {
 [data-slot="radio-group-item"][data-appearance][data-disabled="true"] { color:var(--v-disabled-ink); cursor:not-allowed; }
 [data-slot="radio-group-body"] { display:grid; gap:3px; min-width:0; overflow-wrap:anywhere; }
 [data-slot="radio-group-body"] small { color:var(--v-text-2); font-size:var(--fs-small); line-height:1.45; }
-/* deviates: Original ARIADYNE star treatment for the existing radio group. */
+/* deviates: Original ARIADYNE star treatment overriding RadioGroup layout/indicator in @layer cojeev-states. */
 .v-rating { color: var(--v-text); }
 .v-rating__summary { color: var(--v-text-2); }
+.v-rating .v-rating__group { display: flex; flex-wrap: wrap; gap: 0; }
 .v-rating .v-rating__item[data-slot] {
+  justify-content: center;
+  min-width: var(--hit-min);
+  min-height: var(--hit-min);
+  padding: 0;
+  border-radius: var(--r-sm);
   color: var(--v-edge);
   transition: background-color var(--t-micro) var(--enter), color var(--t-micro) var(--enter), transform var(--t-micro) var(--enter);
 }
+.v-rating__item [data-slot="radio-group-indicator"] { display: none; }
 .v-rating .v-rating__item[data-slot]:hover:not(:disabled) {
   background: var(--v-beige-2);
   color: var(--v-text);

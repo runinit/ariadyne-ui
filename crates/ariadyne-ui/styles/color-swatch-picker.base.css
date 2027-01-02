@@ -5,21 +5,3 @@
   overflow-wrap: anywhere;
   font-size: var(--fs-control);
 }
-.v-color-swatch-picker .v-color-swatch-picker__group {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-}
-.v-color-swatch-picker .v-color-swatch-picker__item[data-slot] {
-  flex-direction: column;
-  gap: var(--s-1);
-  max-width: 100%;
-  min-width: var(--hit-min);
-  min-height: var(--hit-min);
-  padding: var(--s-1) var(--s-2);
-  border: 2px solid transparent;
-  font-size: var(--fs-meta);
-  text-align: center;
-  border-radius: var(--r-sm);
-}
-.v-color-swatch-picker__item [data-slot="radio-group-indicator"] { display: none; }
