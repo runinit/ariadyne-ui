@@ -7,10 +7,16 @@ pub(crate) fn CodePanel(
     #[props(default = "rust".to_string())] label: String,
     code: String,
 ) -> Element {
-    let language = match label.as_str() {
-        "Cargo.toml" => "toml",
-        "terminal" | "shell" | "bash" => "bash",
-        _ => "rust",
+    let language = if label == "Cargo.toml" {
+        "toml"
+    } else if matches!(label.as_str(), "terminal" | "shell" | "bash") {
+        "bash"
+    } else if label.ends_with(".css") {
+        "css"
+    } else if label.ends_with(".json") {
+        "json"
+    } else {
+        "rust"
     };
     rsx! {
         CodeBlock {

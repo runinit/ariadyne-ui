@@ -992,8 +992,55 @@ fn docs_layout_wraps_all_routes_except_landing_with_grouped_nav_and_width_modes(
             assert!(
                 html.contains(group_label),
                 "{route} missing sidebar group label `{group_label}` (snippet: {:?})",
-                html.find("Studios").map(|i| &html[i..html.len().min(i + 40)])
+                html.find("Studios")
+                    .map(|i| &html[i..html.len().min(i + 40)])
             );
+        }
+    }
+
+    let studio = render_route("/theme-studio");
+    for slot in [
+        r#"data-slot="slider""#,
+        r#"data-slot="tabs""#,
+        r#"data-slot="button-group""#,
+        r#"data-slot="select-trigger""#,
+        r#"data-slot="pattern-background""#,
+        r#"data-slot="shape-artwork""#,
+        r#"data-slot="breadcrumb""#,
+    ] {
+        assert!(studio.contains(slot), "/theme-studio missing {slot}");
+    }
+
+    let workflows = render_route("/workflows");
+    for slot in [
+        r#"data-slot="toolbar""#,
+        r#"data-slot="button-group""#,
+        r#"data-slot="pattern-background""#,
+        r#"data-slot="shape-artwork""#,
+        r#"data-testid="wf-active-scope-readout""#,
+    ] {
+        assert!(workflows.contains(slot), "/workflows missing {slot}");
+    }
+
+    let recipes = render_route("/recipes");
+    for slot in [
+        r#"data-slot="toolbar""#,
+        r#"data-slot="button-group""#,
+        r#"data-slot="pattern-background""#,
+        r#"data-slot="shape-artwork""#,
+    ] {
+        assert!(recipes.contains(slot), "/recipes missing {slot}");
+    }
+
+    for route in ["/hooks", "/getting-started"] {
+        let html = render_route(route);
+        for slot in [
+            r#"data-slot="reading-trail""#,
+            r#"data-slot="pattern-background""#,
+            r#"data-slot="shape-artwork""#,
+            r#"data-slot="breadcrumb""#,
+        ] {
+            assert!(html.contains(slot), "{route} missing {slot}");
         }
     }
 }
