@@ -326,12 +326,10 @@ fn use_boundaries(
         });
         let blur = dom::window()
             .map(|w| dom::listen(&w, "blur", move |_: web_sys::Event| finish.call(true)));
-        let visibility = dom::document().map(|doc| {
-            dom::listen(&doc, "visibilitychange", move |_: web_sys::Event| {
-                if dom::hidden() {
-                    finish.call(true)
-                }
-            })
+        let visibility = dom::on_visibility_change(move || {
+            if dom::hidden() {
+                finish.call(true);
+            }
         });
         (observer, enter, leave, blur, visibility)
     })

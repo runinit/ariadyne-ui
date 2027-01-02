@@ -264,6 +264,7 @@ struct Handle {
     _resume: priority::DecorativeResumeGuard,
     stage: Rc<Stage>,
     _listeners: Vec<dom::Listener>,
+    _visibility: dom::VisibilityChangeGuard,
     _resize: Option<dom::Resizes>,
     _theme: dom::ThemeObserver,
 }
@@ -289,7 +290,6 @@ impl Handle {
             .dyn_into()
             .ok()?;
         let window = dom::window()?;
-        let document = dom::document()?;
         let stage = Rc::new(Stage {
             host,
             canvas,
@@ -327,17 +327,17 @@ impl Handle {
             dom::listen(&stage.canvas, "webglcontextrestored", move |_: Event| {
                 restored.restore();
             }),
-            dom::listen(&document, "visibilitychange", move |_: Event| {
-                visible.cancel();
-                visible.leave();
-                visible.request();
-            }),
             dom::listen(&window, "pointermove", move |event: PointerEvent| {
                 pointer.pointer(event)
             }),
             dom::listen(&window, "blur", move |_: Event| blur.leave()),
             dom::listen(&window, "resize", move |_: Event| size.resize()),
         ];
+        let visibility = dom::on_visibility_change(move || {
+            visible.cancel();
+            visible.leave();
+            visible.request();
+        });
         let size = stage.clone();
         let resize = dom::Resizes::new(move |_| size.resize());
         if let Some(observer) = &resize {
@@ -355,6 +355,7 @@ impl Handle {
             _resume: resume,
             stage,
             _listeners: listeners,
+            _visibility: visibility,
             _resize: resize,
             _theme: theme,
         })

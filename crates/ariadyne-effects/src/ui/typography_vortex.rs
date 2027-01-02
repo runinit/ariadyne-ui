@@ -409,13 +409,13 @@ pub fn TypographyVortex(
                     }
                 }
                 g { opacity: "0", class: "v-typography-vortex__dust",
-                    for i in 0..DUST_COUNT {
-                        {
+                    {
+                        (0..DUST_COUNT).map(|i| {
                             let (cx, cy, r) = dust_dot(i);
                             rsx! {
                                 circle { key: "{i}", cx: "{cx}", cy: "{cy}", r: "{r}" }
                             }
-                        }
+                        })
                     }
                 }
             }

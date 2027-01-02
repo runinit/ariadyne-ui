@@ -847,6 +847,7 @@ void main() {
         _resume: priority::DecorativeResumeGuard,
         field: Rc<Field>,
         _listeners: Vec<dom::Listener>,
+        _visibility: dom::VisibilityChangeGuard,
         _resizes: Option<dom::Resizes>,
         _theme: dom::ThemeObserver,
     }
@@ -919,17 +920,11 @@ void main() {
                 restored.resize();
             }),
         ];
-        if let Some(document) = dom::document() {
-            let field = field.clone();
-            listeners.push(dom::listen(
-                &document,
-                "visibilitychange",
-                move |_: Event| {
-                    field.frames.cancel();
-                    field.request();
-                },
-            ));
-        }
+        let visible = field.clone();
+        let visibility = dom::on_visibility_change(move || {
+            visible.frames.cancel();
+            visible.request();
+        });
         if let Some(window) = dom::window() {
             let size = field.clone();
             listeners.push(dom::listen(&window, "resize", move |_: Event| {
@@ -952,6 +947,7 @@ void main() {
             _resume: resume,
             field,
             _listeners: listeners,
+            _visibility: visibility,
             _resizes: resizes,
             _theme: theme,
         }

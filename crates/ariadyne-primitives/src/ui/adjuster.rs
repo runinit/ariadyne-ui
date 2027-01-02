@@ -37,7 +37,7 @@ fn use_reduced_motion() -> bool {
             let _ = reduced.try_write().map(|mut r| *r = next);
         }
     });
-    use_hook(|| CopyValue::new(BROWSER.then(|| dom::on_reduced(move |_| refresh.call(())))));
+    use_hook(|| CopyValue::new(BROWSER.then(|| dom::on_reduced_shared(move || refresh.call(())))));
     reduced()
 }
 

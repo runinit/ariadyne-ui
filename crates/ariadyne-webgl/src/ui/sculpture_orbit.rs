@@ -214,18 +214,12 @@ fn use_drag(
                 stop.call(())
             }));
         }
-        if let Some(document) = dom::document() {
-            listeners.push(dom::listen(
-                &document,
-                "visibilitychange",
-                move |_: web_sys::Event| {
-                    if dom::hidden() {
-                        stop.call(());
-                    }
-                },
-            ));
-        }
-        listeners
+        let visibility = dom::on_visibility_change(move || {
+            if dom::hidden() {
+                stop.call(());
+            }
+        });
+        (listeners, visibility)
     });
     (mount, interacting() && !disabled())
 }
