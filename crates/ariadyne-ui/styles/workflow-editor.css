@@ -181,26 +181,24 @@
   --wf-edge: color-mix(in oklab, var(--v-brand) 58%, var(--v-border));
 }
 
-.v-node:is([data-node-shape-style="organic"], [data-node-shape-style="brutalist"]) {
-  --mfill: color-mix(in oklab, var(--wf-wash) 40%, var(--v-paper));
-  background: var(--mfill);
+.v-node[data-surface-cut="true"] {
+  --v-surface-bg: var(--v-paper);
+  --v-surface-edge: var(--wf-edge);
+  background: transparent;
+  border-color: transparent;
 }
 
-.v-node:is([data-node-shape-style="organic"], [data-node-shape-style="brutalist"]) .v-node__header {
+.v-node[data-surface-cut="true"].is-selected {
+  --v-surface-edge: var(--sel-edge);
+}
+
+.v-node[data-surface-cut="true"] .v-node__header {
   background: transparent;
   border-bottom-color: transparent;
 }
 
-.v-node:is([data-node-shape-style="organic"], [data-node-shape-style="brutalist"]) .v-node__header::after {
-  background: color-mix(in oklab, var(--wf-edge) 42%, transparent);
-}
-
-.v-node:is([data-node-shape-style="organic"], [data-node-shape-style="brutalist"]) .v-node__meta {
-  border-top-color: transparent;
-}
-
-.v-node:is([data-node-shape-style="organic"], [data-node-shape-style="brutalist"]) .v-node__watermark {
-  opacity: 0.11;
+.v-node[data-surface-cut="true"] .v-node__header::after {
+  background: color-mix(in oklab, var(--wf-edge) 45%, transparent);
 }
 
 .v-node.is-selected {
@@ -208,6 +206,10 @@
   border-color: var(--sel-edge);
   filter: drop-shadow(0 12px 24px color-mix(in oklab, var(--wf-accent) 34%, transparent));
   z-index: calc(var(--z-base) + 3);
+}
+
+.v-node[data-morph="none"]:not([data-surface-cut="true"]).is-selected {
+  box-shadow: inset 0 0 0 1px var(--sel-edge);
 }
 
 .v-node.is-dragging {
@@ -218,6 +220,13 @@
 
 .v-node.is-connect-target {
   filter: drop-shadow(0 0 10px color-mix(in oklab, var(--wf-accent) 32%, transparent));
+}
+
+.v-workflow__palette-shape,
+.v-node__crest-shape,
+.v-node__port-shape,
+.v-node__watermark {
+  --c: currentColor;
 }
 
 .v-node__watermark {
@@ -247,9 +256,9 @@
 }
 
 .v-node__crest {
-  background: var(--v-paper);
-  color: color-mix(in oklab, var(--wf-accent) 68%, var(--v-text));
-  border: var(--bw-hair) solid color-mix(in oklab, var(--wf-accent) 65%, transparent);
+  background: transparent;
+  color: color-mix(in oklab, var(--wf-accent) 82%, var(--v-text));
+  border: 0;
 }
 
 .v-node__kind {
@@ -402,12 +411,8 @@
   --wf-wash: color-mix(in oklab, var(--v-pink-soft) 72%, var(--v-beige));
 }
 
-:root[data-mode="dark"] .v-node:is([data-node-shape-style="organic"], [data-node-shape-style="brutalist"]) {
-  --mfill: color-mix(in oklab, var(--wf-wash) 52%, var(--v-paper));
-}
-
-:root[data-mode="dark"] .v-node:is([data-node-shape-style="organic"], [data-node-shape-style="brutalist"]) .v-node__watermark {
-  opacity: 0.16;
+:root[data-mode="dark"] .v-node__crest {
+  color: var(--wf-accent);
 }
 
 /* Quiet / reduced motion / hidden tab pauses */

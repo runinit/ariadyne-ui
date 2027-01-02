@@ -380,40 +380,17 @@ pub fn push_short(out: &mut String, v: f64) {
 #[doc(hidden)]
 #[allow(missing_docs)]
 pub fn fit(raw: &[(f64, f64)], w: f64, h: f64, step: f64) -> Rim {
-    fit_scaled(raw, w, h, step, false)
-}
-
-/// Fits raw points stretched across the full `w` by `h` box and resamples them at even distances.
-#[doc(hidden)]
-#[allow(missing_docs)]
-pub fn fit_box(raw: &[(f64, f64)], w: f64, h: f64, step: f64) -> Rim {
-    fit_scaled(raw, w, h, step, true)
-}
-
-fn fit_scaled(raw: &[(f64, f64)], w: f64, h: f64, step: f64, stretch: bool) -> Rim {
     let bound = |pick: fn(&(f64, f64)) -> f64, better: fn(f64, f64) -> f64| {
         raw.iter().map(pick).reduce(better).unwrap_or_default()
     };
     let (min_x, max_x) = (bound(|p| p.0, f64::min), bound(|p| p.0, f64::max));
     let (min_y, max_y) = (bound(|p| p.1, f64::min), bound(|p| p.1, f64::max));
-    let dx = max_x - min_x;
-    let dy = max_y - min_y;
-    let (sx, sy, ox, oy) = if stretch {
-        let sx = if dx > 0.0 { w / dx } else { 1.0 };
-        let sy = if dy > 0.0 { h / dy } else { 1.0 };
-        (sx, sy, -min_x * sx, -min_y * sy)
-    } else {
-        let scale = (w / dx).min(h / dy);
-        (
-            scale,
-            scale,
-            (w - dx * scale) / 2.0 - min_x * scale,
-            (h - dy * scale) / 2.0 - min_y * scale,
-        )
-    };
+    let scale = (w / (max_x - min_x)).min(h / (max_y - min_y));
+    let ox = (w - (max_x - min_x) * scale) / 2.0 - min_x * scale;
+    let oy = (h - (max_y - min_y) * scale) / 2.0 - min_y * scale;
     let points: Vec<_> = raw
         .iter()
-        .map(|(x, y)| (x * sx + ox, y * sy + oy))
+        .map(|(x, y)| (x * scale + ox, y * scale + oy))
         .collect();
     let count = points.len();
     let mut along = vec![0.0];
@@ -551,27 +528,5 @@ mod tests {
             path(&points, true),
             include_str!("testdata/pebble-80x60.txt").trim_end()
         );
-    }
-
-    #[test]
-    fn fit_box_fills_rectangular_bounds() {
-        let octagon = [
-            (10.0, 0.0),
-            (90.0, 0.0),
-            (100.0, 20.0),
-            (100.0, 80.0),
-            (90.0, 100.0),
-            (10.0, 100.0),
-            (0.0, 80.0),
-            (0.0, 20.0),
-        ];
-        let rim = fit_box(&octagon, 220.0, 114.0, 2.5);
-        assert!(rim.poly);
-        let min_x = rim.samples.iter().map(|s| s.x).reduce(f64::min).unwrap();
-        let max_x = rim.samples.iter().map(|s| s.x).reduce(f64::max).unwrap();
-        let min_y = rim.samples.iter().map(|s| s.y).reduce(f64::min).unwrap();
-        let max_y = rim.samples.iter().map(|s| s.y).reduce(f64::max).unwrap();
-        assert!(min_x < 1.0 && (max_x - 220.0).abs() < 2.0);
-        assert!(min_y < 1.0 && (max_y - 114.0).abs() < 2.0);
     }
 }

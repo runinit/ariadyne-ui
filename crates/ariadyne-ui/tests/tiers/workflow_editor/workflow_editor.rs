@@ -1,9 +1,12 @@
 //! SSR and pure-logic integration tests for the opt-in `workflow-editor` tier.
 
 use crate::common::render;
-use ariadyne_ui::ui::{
-    ConnectionError, NodeKind, NodeShapeStyle, SnapshotError, WORKFLOW_SNAPSHOT_VERSION,
-    WorkflowEditor, WorkflowGraph, WorkflowHistory, decode_snapshot, encode_snapshot,
+use ariadyne_ui::{
+    prelude::{SurfaceStyle, ThemeScope},
+    ui::{
+        ConnectionError, NodeKind, NodeShapeMode, SnapshotError, WORKFLOW_SNAPSHOT_VERSION,
+        WorkflowEditor, WorkflowGraph, WorkflowHistory, decode_snapshot, encode_snapshot,
+    },
 };
 use dioxus::prelude::*;
 
@@ -169,53 +172,73 @@ fn workflow_editor_facade_model_codec_and_history_round_trip() {
 }
 
 #[test]
-fn node_shape_style_option_emits_expected_morph_attributes() {
-    let organic = render(|| rsx! { WorkflowEditor {} });
+fn node_shape_mode_matches_active_theme_surface_style() {
+    let varied = render(|| rsx! { WorkflowEditor {} });
     assert_contains_all(
-        &organic,
+        &varied,
         &[
             r#"data-testid="wf-ed-node-shapes""#,
-            r#"data-node-shape-style="organic""#,
-            r#"data-shape="tv-bezel""#,
-            r#"data-shape="folder-tab""#,
-            r#"data-shape="cushion""#,
-            r#"data-shape="scroll-bracket""#,
-            r#"data-shape-fit="fill""#,
+            r#"data-node-shape-mode="varied""#,
+            r#"data-surface-corners="asymmetric""#,
+            r#"data-morph="both""#,
+            r#"data-r="css""#,
         ],
     );
+    for forbidden in ["data-shape-path", "data-shape-fit"] {
+        assert!(
+            !varied.contains(forbidden),
+            "expected `{forbidden}` to be absent when matching theme surface style"
+        );
+    }
 
-    let brutalist = render(|| {
+    let uniform = render(|| {
         rsx! {
             WorkflowEditor {
-                initial_node_shapes: NodeShapeStyle::Brutalist,
+                initial_node_shapes: NodeShapeMode::Uniform,
             }
         }
     });
     assert_contains_all(
-        &brutalist,
+        &uniform,
         &[
-            r#"data-node-shape-style="brutalist""#,
-            r#"data-shape="monolith-chamfer""#,
-            r#"data-shape="folder-tab-sharp""#,
-            r#"data-shape="clipped-lozenge""#,
-            r#"data-shape="notch-ticket""#,
-            r#"data-shape-fit="fill""#,
+            r#"data-node-shape-mode="uniform""#,
+            r#"data-morph="both""#,
+            r#"data-r="css""#,
         ],
-    );
-
-    let rounded = render(|| {
-        rsx! {
-            WorkflowEditor {
-                initial_node_shapes: NodeShapeStyle::Rounded,
-            }
-        }
-    });
-    assert_contains_all(
-        &rounded,
-        &[r#"data-node-shape-style="rounded""#, r#"data-r="css""#],
     );
     assert!(
-        !rounded.contains(r#"data-shape-fit="fill""#),
-        "rounded mode must not set data-shape-fit=\"fill\""
+        !uniform.contains(r#"data-surface-corners="asymmetric""#),
+        "uniform mode must not emit asymmetric node corners on the default rounded theme"
+    );
+
+    let cut = render(|| {
+        rsx! {
+            ThemeScope {
+                surface: Some(SurfaceStyle::cut(10.0)),
+                WorkflowEditor {}
+            }
+        }
+    });
+    assert_contains_all(
+        &cut,
+        &[r#"data-surface-cut="true""#, r#"data-slot="surface-face""#],
+    );
+
+    let square_uniform = render(|| {
+        rsx! {
+            ThemeScope {
+                surface: Some(SurfaceStyle::square()),
+                WorkflowEditor {
+                    initial_node_shapes: NodeShapeMode::Uniform,
+                }
+            }
+        }
+    });
+    assert_contains_all(
+        &square_uniform,
+        &[
+            r#"data-node-shape-mode="uniform""#,
+            r#"data-surface-corners="square""#,
+        ],
     );
 }

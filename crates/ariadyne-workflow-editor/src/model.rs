@@ -23,39 +23,36 @@ pub const PORT_TOP_OFFSET: i32 = 64;
 /// Vertical pitch between consecutive port rows of the same direction (`--s-8` = 32px).
 pub const PORT_ROW_HEIGHT: i32 = 32;
 
-/// Visual silhouette preset applied to workflow editor node containers.
+/// Controls whether workflow nodes share uniform theme card corners or subtle per-kind
+/// silhouettes derived from the active theme's [`SurfaceStyle`](ariadyne_foundation::surface::SurfaceStyle).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum NodeShapeStyle {
-    /// Soft per-kind rounded cards with tinted header bands.
-    Rounded,
-    /// Subtle sculpted organic silhouettes per node kind (default).
+pub enum NodeShapeMode {
+    /// Uniform cards matching the enclosing theme's panel surface geometry.
+    Uniform,
+    /// Slightly varied per-kind silhouettes matching the active theme's shape style (default).
     #[default]
-    Organic,
-    /// Sharp-angled architectural and brutalist silhouettes per node kind.
-    Brutalist,
+    Varied,
 }
 
-impl NodeShapeStyle {
-    /// Ordered list of all node shape presets for toolbar rendering.
-    pub const ALL: [Self; 3] = [Self::Rounded, Self::Organic, Self::Brutalist];
+impl NodeShapeMode {
+    /// Ordered list of all node shape modes for toolbar rendering.
+    pub const ALL: [Self; 2] = [Self::Uniform, Self::Varied];
 
-    /// Stable lowercase identifier emitted in `data-node-shape-style`.
+    /// Stable lowercase identifier emitted in `data-node-shape-mode`.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
-            Self::Rounded => "rounded",
-            Self::Organic => "organic",
-            Self::Brutalist => "brutalist",
+            Self::Uniform => "uniform",
+            Self::Varied => "varied",
         }
     }
 
-    /// Parses a lowercase node shape preset token.
+    /// Parses a lowercase node shape mode token.
     #[must_use]
     pub fn parse(raw: &str) -> Option<Self> {
         match raw {
-            "rounded" => Some(Self::Rounded),
-            "organic" => Some(Self::Organic),
-            "brutalist" => Some(Self::Brutalist),
+            "uniform" => Some(Self::Uniform),
+            "varied" => Some(Self::Varied),
             _ => None,
         }
     }
@@ -64,9 +61,8 @@ impl NodeShapeStyle {
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
-            Self::Rounded => "Rounded",
-            Self::Organic => "Organic",
-            Self::Brutalist => "Brutalist",
+            Self::Uniform => "Uniform",
+            Self::Varied => "Varied",
         }
     }
 }
@@ -501,8 +497,8 @@ impl WorkflowGraph {
                 kind: NodeKind::Trigger,
                 label: "Webhook Trigger".to_string(),
                 description: "Starts the graph when an incoming webhook event arrives.".to_string(),
-                x: 32,
-                y: 96,
+                x: 24,
+                y: 72,
                 ports: NodeKind::Trigger.default_ports(),
             },
             WorkflowNode {
@@ -510,8 +506,8 @@ impl WorkflowGraph {
                 kind: NodeKind::Transform,
                 label: "Normalize Payload".to_string(),
                 description: "Maps raw webhook fields into a typed data record.".to_string(),
-                x: 312,
-                y: 96,
+                x: 276,
+                y: 72,
                 ports: NodeKind::Transform.default_ports(),
             },
             WorkflowNode {
@@ -519,8 +515,8 @@ impl WorkflowGraph {
                 kind: NodeKind::Condition,
                 label: "Check Priority".to_string(),
                 description: "Routes high-priority records to the task branch.".to_string(),
-                x: 592,
-                y: 96,
+                x: 528,
+                y: 72,
                 ports: NodeKind::Condition.default_ports(),
             },
             WorkflowNode {
@@ -528,8 +524,8 @@ impl WorkflowGraph {
                 kind: NodeKind::Action,
                 label: "Dispatch Task".to_string(),
                 description: "Declares a downstream task payload (data-only preview).".to_string(),
-                x: 872,
-                y: 96,
+                x: 780,
+                y: 72,
                 ports: NodeKind::Action.default_ports(),
             },
         ];
@@ -599,7 +595,7 @@ impl WorkflowGraph {
     fn next_free_position(&self, seed: u64) -> (i32, i32) {
         let col = ((seed.saturating_sub(1)) % 4) as i32;
         let row = ((seed.saturating_sub(1)) / 4) as i32;
-        let mut candidate = clamp_position(32 + col * 280, 96 + row * 196);
+        let mut candidate = clamp_position(24 + col * 252, 72 + row * 192);
         let mut tries = 0_i32;
         while tries < 24
             && self
@@ -1057,13 +1053,13 @@ mod tests {
     }
 
     #[test]
-    fn node_shape_style_round_trips_and_has_labels() {
-        assert_eq!(NodeShapeStyle::default(), NodeShapeStyle::Organic);
-        assert_eq!(NodeShapeStyle::ALL.len(), 3);
-        for style in NodeShapeStyle::ALL {
-            assert_eq!(NodeShapeStyle::parse(style.as_str()), Some(style));
-            assert!(!style.label().is_empty());
+    fn node_shape_mode_round_trips_and_has_labels() {
+        assert_eq!(NodeShapeMode::default(), NodeShapeMode::Varied);
+        assert_eq!(NodeShapeMode::ALL.len(), 2);
+        for mode in NodeShapeMode::ALL {
+            assert_eq!(NodeShapeMode::parse(mode.as_str()), Some(mode));
+            assert!(!mode.label().is_empty());
         }
-        assert_eq!(NodeShapeStyle::parse("unknown"), None);
+        assert_eq!(NodeShapeMode::parse("unknown"), None);
     }
 }

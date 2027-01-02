@@ -9,7 +9,7 @@ pub use crate::codec::{
 pub use crate::history::{MAX_HISTORY_DEPTH, WorkflowHistory};
 pub use crate::model::{
     CANVAS_HEIGHT, CANVAS_WIDTH, ConnectionError, MAX_NODE_X, MAX_NODE_Y, NODE_HEIGHT, NODE_WIDTH,
-    NodeKind, NodeShapeStyle, PORT_ROW_HEIGHT, PORT_TOP_OFFSET, PortDir, PortOption, PortSpec,
+    NodeKind, NodeShapeMode, PORT_ROW_HEIGHT, PORT_TOP_OFFSET, PortDir, PortOption, PortSpec,
     PortType, WorkflowEdge, WorkflowGraph, WorkflowNode, clamp_position, edge_bezier_path,
     parse_port_ref, port_anchor_at,
 };

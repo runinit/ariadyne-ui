@@ -6,7 +6,7 @@ use crate::{
     codec::{INVALID_SNAPSHOT_SAMPLE, WORKFLOW_SNAPSHOT_VERSION, decode_snapshot, encode_snapshot},
     history::WorkflowHistory,
     model::{
-        CANVAS_HEIGHT, CANVAS_WIDTH, NodeKind, NodeShapeStyle, PortDir, PortType, WorkflowGraph,
+        CANVAS_HEIGHT, CANVAS_WIDTH, NodeKind, NodeShapeMode, PortDir, PortType, WorkflowGraph,
         WorkflowNode, edge_bezier_path, parse_port_ref, port_anchor_at,
     },
 };
@@ -14,6 +14,10 @@ use ariadyne_foundation::{
     attributes::{attributes, merge},
     id::use_instance_id,
     motion::{MorphCategory, use_choreography, use_flow_press, use_morph},
+    surface::{
+        Corner, CornerSpec, SurfaceRole, SurfaceStyle, SurfaceTreatment, render_surface_face,
+        use_resolved_surface,
+    },
 };
 #[cfg(target_arch = "wasm32")]
 use ariadyne_foundation::{hooks::try_set_if_changed, motion::browser::frame};
@@ -77,19 +81,13 @@ struct RenderedPort {
     compatible: Option<bool>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct NodeSilhouette {
-    name: &'static str,
-    custom_path: Option<&'static str>,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct RenderedNode {
     id: String,
+    kind: NodeKind,
     kind_str: &'static str,
     kind_title: &'static str,
     shape: ShapeName,
-    silhouette: Option<NodeSilhouette>,
     lobes: &'static str,
     asym: &'static str,
     label: String,
@@ -139,62 +137,107 @@ fn node_shape(kind: NodeKind) -> ShapeName {
     }
 }
 
-fn node_silhouette(kind: NodeKind, style: NodeShapeStyle) -> Option<NodeSilhouette> {
-    match style {
-        NodeShapeStyle::Rounded => None,
-        NodeShapeStyle::Organic => Some(match kind {
-            NodeKind::Trigger => NodeSilhouette {
-                name: "tv-bezel",
-                custom_path: Some(
-                    "M12 4 C36 0 64 0 88 4 C96 6 100 18 100 50 C100 82 96 94 88 96 C64 100 36 100 12 96 C4 94 0 82 0 50 C0 18 4 6 12 4 Z",
-                ),
-            },
-            NodeKind::Transform => NodeSilhouette {
-                name: "folder-tab",
-                custom_path: Some(
-                    "M0 14 Q0 0 12 0 L52 0 Q58 0 62 7 Q65 11 71 11 L90 11 Q100 11 100 24 L100 86 Q100 100 90 100 L10 100 Q0 100 0 86 Z",
-                ),
-            },
-            NodeKind::Condition => NodeSilhouette {
-                name: "cushion",
-                custom_path: None,
-            },
-            NodeKind::Action => NodeSilhouette {
-                name: "scroll-bracket",
-                custom_path: Some(
-                    "M10 0 L90 0 A10 14 0 0 0 100 14 L100 86 A10 14 0 0 0 90 100 L10 100 A10 14 0 0 0 0 86 L0 14 A10 14 0 0 0 10 0 Z",
-                ),
-            },
-            NodeKind::Notify => NodeSilhouette {
-                name: "scalloped-square",
-                custom_path: None,
-            },
-        }),
-        NodeShapeStyle::Brutalist => Some(match kind {
-            NodeKind::Trigger => NodeSilhouette {
-                name: "monolith-chamfer",
-                custom_path: Some("M9 0 L91 0 L100 16 L100 84 L91 100 L9 100 L0 84 L0 16 Z"),
-            },
-            NodeKind::Transform => NodeSilhouette {
-                name: "folder-tab-sharp",
-                custom_path: Some("M0 0 L54 0 L62 11 L100 11 L100 100 L0 100 Z"),
-            },
-            NodeKind::Condition => NodeSilhouette {
-                name: "clipped-lozenge",
-                custom_path: Some("M10 0 L90 0 L100 50 L90 100 L10 100 L0 50 Z"),
-            },
-            NodeKind::Action => NodeSilhouette {
-                name: "notch-ticket",
-                custom_path: Some(
-                    "M0 14 L8 14 L8 0 L92 0 L92 14 L100 14 L100 86 L92 86 L92 100 L8 100 L8 86 L0 86 Z",
-                ),
-            },
-            NodeKind::Notify => NodeSilhouette {
-                name: "bunker-arch",
-                custom_path: Some("M11 0 L89 0 L100 28 L100 100 L0 100 L0 28 Z"),
-            },
-        }),
+fn node_surface_style(
+    kind: NodeKind,
+    theme_surface: Option<SurfaceStyle>,
+    mode: NodeShapeMode,
+) -> Option<SurfaceStyle> {
+    if mode == NodeShapeMode::Uniform {
+        return theme_surface;
     }
+    let preserve_rigid = theme_surface.is_some_and(|s| s.treatment == SurfaceTreatment::Rigid);
+    let corners = if let Some(ts) = theme_surface
+        && ts.corners.has_cut()
+    {
+        let max_cut = ts
+            .corners
+            .start_start
+            .cut_px()
+            .max(ts.corners.start_end.cut_px())
+            .max(ts.corners.end_end.cut_px())
+            .max(ts.corners.end_start.cut_px());
+        let c = max_cut.clamp(6.0, 14.0);
+        match kind {
+            NodeKind::Trigger => CornerSpec::asymmetric(
+                Corner::cut(c),
+                Corner::Square,
+                Corner::Square,
+                Corner::cut(c),
+            ),
+            NodeKind::Transform => CornerSpec::cut(c),
+            NodeKind::Condition => CornerSpec::cut_diagonal(c),
+            NodeKind::Action => CornerSpec::asymmetric(
+                Corner::Square,
+                Corner::cut(c),
+                Corner::cut(c),
+                Corner::Square,
+            ),
+            NodeKind::Notify => CornerSpec::asymmetric(
+                Corner::cut(c),
+                Corner::cut(c),
+                Corner::cut(c),
+                Corner::Square,
+            ),
+        }
+    } else if theme_surface.is_some_and(|ts| ts.corners.is_uniform_square()) {
+        match kind {
+            NodeKind::Trigger => CornerSpec::asymmetric(
+                Corner::rounded(6.0),
+                Corner::Square,
+                Corner::Square,
+                Corner::rounded(6.0),
+            ),
+            NodeKind::Transform => CornerSpec::square(),
+            NodeKind::Condition => CornerSpec::asymmetric(
+                Corner::rounded(8.0),
+                Corner::Square,
+                Corner::rounded(8.0),
+                Corner::Square,
+            ),
+            NodeKind::Action => CornerSpec::rounded(4.0),
+            NodeKind::Notify => CornerSpec::asymmetric(
+                Corner::rounded(6.0),
+                Corner::rounded(6.0),
+                Corner::rounded(6.0),
+                Corner::Square,
+            ),
+        }
+    } else {
+        let base = theme_surface
+            .and_then(|ts| ts.corners.is_uniform_rounded())
+            .unwrap_or(20.0);
+        let hi = (base + 4.0).min(24.0);
+        let mid = base.clamp(8.0, 20.0);
+        let lo = (base * 0.45).round().clamp(4.0, 12.0);
+        let tail = (base * 0.25).round().clamp(4.0, 6.0);
+        match kind {
+            NodeKind::Trigger => CornerSpec::asymmetric(
+                Corner::rounded(hi),
+                Corner::rounded(lo),
+                Corner::rounded(lo),
+                Corner::rounded(hi),
+            ),
+            NodeKind::Transform => CornerSpec::rounded(mid),
+            NodeKind::Condition => CornerSpec::asymmetric(
+                Corner::rounded(hi),
+                Corner::rounded(lo),
+                Corner::rounded(hi),
+                Corner::rounded(lo),
+            ),
+            NodeKind::Action => CornerSpec::rounded(lo),
+            NodeKind::Notify => CornerSpec::asymmetric(
+                Corner::rounded(hi),
+                Corner::rounded(hi),
+                Corner::rounded(hi),
+                Corner::rounded(tail),
+            ),
+        }
+    };
+    let mut style = SurfaceStyle::new(corners);
+    if preserve_rigid {
+        style = style.rigid();
+    }
+    Some(style)
 }
 
 fn node_morph_profile(kind: NodeKind) -> (&'static str, &'static str) {
@@ -307,7 +350,6 @@ fn render_nodes(
     dragging_node: Option<&str>,
     selected_node: &Option<String>,
     pending_port: &Option<(String, String)>,
-    node_shapes: NodeShapeStyle,
 ) -> Vec<RenderedNode> {
     graph
         .nodes
@@ -350,10 +392,10 @@ fn render_nodes(
             let has_compatible_port = inputs.iter().any(|p| p.compatible == Some(true));
             RenderedNode {
                 id: node.id.clone(),
+                kind: node.kind,
                 kind_str: node.kind.as_str(),
                 kind_title: node.kind.title(),
                 shape: node_shape(node.kind),
-                silhouette: node_silhouette(node.kind, node_shapes),
                 lobes,
                 asym,
                 label: node.label.clone(),
@@ -488,13 +530,33 @@ fn WorkflowPortButton(
 #[component]
 fn WorkflowNodeCard(
     node: RenderedNode,
-    node_shapes: NodeShapeStyle,
+    theme_surface: Option<SurfaceStyle>,
+    node_shapes: NodeShapeMode,
     on_pointer_down: EventHandler<(String, PointerEvent)>,
     on_select: EventHandler<String>,
     on_port_activate: EventHandler<(String, String, PortDir)>,
 ) -> Element {
     let morph = use_morph(MorphCategory::Cards);
     let press = use_flow_press();
+    let effective_surface = node_surface_style(node.kind, theme_surface, node_shapes);
+    let has_cut_face = effective_surface.is_some_and(SurfaceStyle::uses_polygon_face);
+    let disables_morph = effective_surface.is_some_and(SurfaceStyle::disables_morph);
+    let allow_morph = !disables_morph;
+    let corners_attr = effective_surface.and_then(|s| {
+        if s.uses_polygon_face() {
+            Some("cut")
+        } else if s.corners.is_asymmetric() {
+            Some("asymmetric")
+        } else if s.corners.is_uniform_square() {
+            Some("square")
+        } else {
+            None
+        }
+    });
+    let node_style = match effective_surface {
+        Some(s) => format!("left:{}px;top:{}px;{}", node.x, node.y, s.inline_style()),
+        None => format!("left:{}px;top:{}px;", node.x, node.y),
+    };
     let mut class = String::from("v-node v-workflow__node");
     if node.selected {
         class.push_str(" is-selected");
@@ -524,28 +586,30 @@ fn WorkflowNodeCard(
             "data-testid": "wf-ed-node-{node.id}",
             "data-node-id": "{node.id}",
             "data-node-kind": "{node.kind_str}",
-            "data-node-shape-style": "{node_shapes.as_str()}",
+            "data-node-shape-mode": "{node_shapes.as_str()}",
+            "data-surface-role": effective_surface.map(|_| SurfaceRole::Panel.as_str()),
+            "data-surface-corners": corners_attr,
+            "data-surface-cut": has_cut_face.then_some("true"),
+            "data-stable-hit": disables_morph.then_some(""),
             "data-selected": "{selected_str}",
             "data-dragging": "{dragging_str}",
             "data-has-compatible-port": node.has_compatible_port.then_some("true"),
             "data-state": "{node_state}",
-            "data-morph": "both",
-            "data-tier": "card",
-            "data-r": node.silhouette.is_none().then_some("css"),
-            "data-shape": node.silhouette.map(|s| s.name),
-            "data-shape-path": node.silhouette.and_then(|s| s.custom_path),
-            "data-shape-fit": node.silhouette.is_some().then_some("fill"),
-            "data-sw": node.selected.then_some("2.5"),
-            "data-lobes": "{node.lobes}",
-            "data-asym": "{node.asym}",
+            "data-morph": if allow_morph { "both" } else { "none" },
+            "data-tier": allow_morph.then_some("card"),
+            "data-r": allow_morph.then_some("css"),
+            "data-sw": (allow_morph && node.selected).then_some("2.5"),
+            "data-lobes": allow_morph.then_some(node.lobes),
+            "data-asym": allow_morph.then_some(node.asym),
             "data-x": "{node.x}",
             "data-y": "{node.y}",
-            style: "left:{node.x}px;top:{node.y}px;",
+            style: "{node_style}",
             onmounted: move |event: MountedEvent| {
                 morph.call(event.clone());
                 press.call(event);
             },
             onpointerdown: move |ev: PointerEvent| on_pointer_down.call((drag_id.clone(), ev)),
+            {render_surface_face(has_cut_face)}
             div { class: "v-node__backdrop", aria_hidden: "true",
                 Shape { name: node.shape, class: "v-node__watermark" }
             }
@@ -747,9 +811,12 @@ pub fn WorkflowEditor(
     /// Whether to display the JSON snapshot panel and Export/Load/Test Invalid toolbar buttons.
     #[props(default = true)]
     show_snapshot_panel: bool,
-    /// Initial node silhouette style preset (`Organic` by default; switchable live in the toolbar).
+    /// Override the enclosing scope's surface geometry for nodes.
     #[props(default)]
-    initial_node_shapes: NodeShapeStyle,
+    surface: Option<SurfaceStyle>,
+    /// Initial node corner mode (`Varied` by default; switchable live in the toolbar).
+    #[props(default)]
+    initial_node_shapes: NodeShapeMode,
     /// Accessible label for the interactive graph canvas region.
     #[props(into, default)]
     aria_label: Option<String>,
@@ -761,6 +828,7 @@ pub fn WorkflowEditor(
     attributes: Vec<Attribute>,
 ) -> Element {
     let uid = use_instance_id("wf-ed");
+    let resolved_surface = use_resolved_surface(surface, None, SurfaceRole::Panel);
     let label_input_id = format!("{uid}-label");
     let desc_input_id = format!("{uid}-desc");
     let connect_src_id = format!("{uid}-connect-source");
@@ -1595,16 +1663,16 @@ pub fn WorkflowEditor(
                         aria_label: "Node shapes",
                         value: Some(current_node_shapes.as_str().to_string()),
                         on_value_change: move |next: Option<String>| {
-                            if let Some(parsed) = next.as_deref().and_then(NodeShapeStyle::parse) {
+                            if let Some(parsed) = next.as_deref().and_then(NodeShapeMode::parse) {
                                 node_shapes.set(parsed);
                             }
                         },
-                        for style in NodeShapeStyle::ALL {
+                        for mode in NodeShapeMode::ALL {
                             ButtonGroupItem {
-                                key: "{style.as_str()}",
-                                "data-testid": "wf-ed-shape-{style.as_str()}",
-                                value: style.as_str(),
-                                "{style.label()}"
+                                key: "{mode.as_str()}",
+                                "data-testid": "wf-ed-shape-{mode.as_str()}",
+                                value: mode.as_str(),
+                                "{mode.label()}"
                             }
                         }
                     }
@@ -1687,6 +1755,7 @@ pub fn WorkflowEditor(
                     selected_edge,
                     pending_port,
                     canvas_pattern: current_pattern,
+                    theme_surface: resolved_surface,
                     node_shapes: current_node_shapes,
                     canvas_aria_label,
                     on_pointer_down: on_node_pointer_down,
@@ -1913,7 +1982,8 @@ fn WorkflowCanvas(
     selected_edge: Signal<Option<String>>,
     pending_port: Signal<Option<(String, String)>>,
     canvas_pattern: PatternBackgroundVariant,
-    node_shapes: NodeShapeStyle,
+    theme_surface: Option<SurfaceStyle>,
+    node_shapes: NodeShapeMode,
     canvas_aria_label: String,
     on_pointer_down: EventHandler<(String, PointerEvent)>,
     on_select: EventHandler<String>,
@@ -1949,7 +2019,6 @@ fn WorkflowCanvas(
         current_dragging.as_deref(),
         &current_selected_node,
         &current_pending,
-        node_shapes,
     );
     drop(current_index);
     drop(current_graph);
@@ -1959,7 +2028,7 @@ fn WorkflowCanvas(
             class: "v-workflow__canvas",
             "data-slot": "workflow-editor-canvas",
             "data-testid": "wf-ed-canvas",
-            "data-node-shape-style": "{node_shapes.as_str()}",
+            "data-node-shape-mode": "{node_shapes.as_str()}",
             "data-motion-quiet": if quiet { "true" } else { "false" },
             "data-connecting": if current_pending.is_some() { "true" } else { "false" },
             tabindex: "0",
@@ -2031,6 +2100,7 @@ fn WorkflowCanvas(
                     WorkflowNodeCard {
                         key: "{node.id}",
                         node,
+                        theme_surface,
                         node_shapes,
                         on_pointer_down,
                         on_select,
