@@ -1469,6 +1469,15 @@ impl CachedStyle {
             .any(|(k, cached)| *k == prop && cached == value)
     }
 
+    /// Pre-populates the cache with an element's known initial inline value without writing.
+    pub fn seed(&mut self, prop: &'static str, value: String) {
+        if let Some((_, cached)) = self.entries.iter_mut().find(|(k, _)| *k == prop) {
+            *cached = value;
+        } else {
+            self.entries.push((prop, value));
+        }
+    }
+
     /// Sets `prop` on `style` (or removes it when `value` is empty) only if it differs from the
     /// cached value. Returns `true` when a DOM write occurred.
     pub fn set(&mut self, style: &CssStyleDeclaration, prop: &'static str, value: &str) -> bool {
@@ -1554,15 +1563,19 @@ fn inline_prop(style: &CssStyleDeclaration, property: &str) -> String {
     style.get_property_value(property).unwrap_or_default()
 }
 
-fn set_style_prop_if_changed(style: &CssStyleDeclaration, property: &str, value: &str) {
-    if inline_prop(style, property) == value {
-        return;
-    }
+pub(super) fn set_style_prop(style: &CssStyleDeclaration, property: &str, value: &str) {
     let _ = if value.is_empty() {
         style.remove_property(property).map(|_| ())
     } else {
         style.set_property(property, value)
     };
+}
+
+fn set_style_prop_if_changed(style: &CssStyleDeclaration, property: &str, value: &str) {
+    if inline_prop(style, property) == value {
+        return;
+    }
+    set_style_prop(style, property, value);
 }
 
 impl StyleExt for HtmlElement {

@@ -7,7 +7,7 @@
 
 use super::{
     category::{self, Resolved},
-    dom::{self, ElementExt, Listener, Mutations, Resizes, StyleExt},
+    dom::{self, ElementExt, Listener, Mutations, Resizes},
     frame::wake_outlines,
     morph_paint::{self, Overlays, Rgb},
     store::{self, Subscription},
@@ -792,10 +792,16 @@ fn freeze_transition_for_paint(el: &HtmlElement) -> Option<(String, String)> {
         return None;
     }
     let style = el.style();
-    let saved = (
-        el.inline("transition-property"),
-        style.get_property_priority("transition-property"),
-    );
+    let saved = if style.length() == 0 {
+        (String::new(), String::new())
+    } else {
+        (
+            style
+                .get_property_value("transition-property")
+                .unwrap_or_default(),
+            style.get_property_priority("transition-property"),
+        )
+    };
     #[cfg(feature = "morph-metrics")]
     if saved.0 != "none" || saved.1 != "important" {
         crate::motion::metrics::record_layout_write();
@@ -808,24 +814,13 @@ fn restore_transition_after_paint(el: &HtmlElement, saved: Option<(String, Strin
     let Some((transition, priority)) = saved else {
         return;
     };
+    let style = el.style();
+    #[cfg(feature = "morph-metrics")]
+    crate::motion::metrics::record_layout_write();
     if transition.is_empty() {
-        #[cfg(feature = "morph-metrics")]
-        if !el.inline("transition-property").is_empty() {
-            crate::motion::metrics::record_layout_write();
-        }
-        el.style_to("transition-property", "");
+        let _ = style.remove_property("transition-property");
     } else {
-        #[cfg(feature = "morph-metrics")]
-        {
-            let current = el.inline("transition-property");
-            let current_priority = el.style().get_property_priority("transition-property");
-            if current != transition || current_priority != priority {
-                crate::motion::metrics::record_layout_write();
-            }
-        }
-        let _ =
-            el.style()
-                .set_property_with_priority("transition-property", &transition, &priority);
+        let _ = style.set_property_with_priority("transition-property", &transition, &priority);
     }
 }
 
@@ -897,7 +892,11 @@ fn is_relevant_style_property(name: &str) -> bool {
 /// properties the motion engine animates itself.
 fn relevant_style_text(el: &HtmlElement) -> String {
     let style = el.style();
-    let mut entries: Vec<(String, String)> = (0..style.length())
+    let len = style.length();
+    if len == 0 {
+        return String::new();
+    }
+    let mut entries: Vec<(String, String)> = (0..len)
         .map(|index| style.item(index))
         .filter(|name| is_relevant_style_property(name))
         .map(|name| {
@@ -993,10 +992,24 @@ fn shape(name: &str, w: f64, h: f64, step: f64) -> Option<crate::motion::geometr
     Some(shapes::fit(&raw, w, h, step))
 }
 
-fn signature(el: &HtmlElement, mut structural: Vec<Option<String>>) -> String {
+fn signature_with_paint(
+    el: &HtmlElement,
+    mut structural: Vec<Option<String>>,
+    paint: [&str; 2],
+) -> String {
     structural.extend(STATE.iter().map(|name| el.get_attribute(name)));
-    structural.extend(["--mfill", "--mstroke"].map(|name| Some(el.inline(name))));
+    structural.extend(paint.into_iter().map(|value| Some(value.to_string())));
     format!("{structural:?}")
+}
+
+fn signature(el: &HtmlElement, structural: Vec<Option<String>>) -> String {
+    let style = el.style();
+    if style.length() == 0 {
+        return signature_with_paint(el, structural, ["", ""]);
+    }
+    let fill = style.get_property_value("--mfill").unwrap_or_default();
+    let stroke = style.get_property_value("--mstroke").unwrap_or_default();
+    signature_with_paint(el, structural, [&fill, &stroke])
 }
 
 /// Switches off everything that moves by itself.
@@ -1244,14 +1257,28 @@ impl Host {
             let Some(host) = attributes_host.upgrade() else {
                 return;
             };
-            if records
-                .iter()
-                .all(|record| record.attribute_name().as_deref() == Some("style"))
-                && relevant_style_text(&host.el) == *host.relevant_style.borrow()
-            {
-                return;
+            let mut saw_child_list = false;
+            let mut saw_non_style_attr = false;
+            let mut saw_style_attr = false;
+            for record in &records {
+                if record.type_() == "childList" {
+                    saw_child_list = true;
+                } else if record.attribute_name().as_deref() == Some("style") {
+                    saw_style_attr = true;
+                } else {
+                    saw_non_style_attr = true;
+                }
             }
-            host.sync();
+            let style_changed =
+                saw_style_attr && relevant_style_text(&host.el) != *host.relevant_style.borrow();
+            if style_changed && let Some(live) = host.live.borrow().as_ref() {
+                live.host_style.borrow_mut().clear();
+            }
+            if saw_non_style_attr || style_changed {
+                host.sync();
+            } else if saw_child_list {
+                host.repair();
+            }
         });
         self.guards.borrow_mut().attributes = attributes;
         self.update_watch();
@@ -1270,7 +1297,7 @@ impl Host {
                     .chain(TUNING)
                     .chain(STATE)
                     .collect();
-                attributes.attributes(&self.el, &names);
+                attributes.attributes_and_children(&self.el, &names);
             } else {
                 attributes.attributes(&self.el, &["data-morph"]);
             }
@@ -1340,13 +1367,22 @@ impl Host {
     fn detach_for_attach(&self) {
         let el = &self.el;
         // Values the component wrote over ours survive the rebuild.
-        let paint = ["--mfill", "--mstroke"].map(|name| (name, el.inline(name)));
+        let style = el.style();
+        let empty = style.length() == 0;
+        let paint = ["--mfill", "--mstroke"].map(|name| {
+            let value = if empty {
+                String::new()
+            } else {
+                style.get_property_value(name).unwrap_or_default()
+            };
+            (name, value)
+        });
         let painted = self.painted.take();
         drop(self.live.take());
         if let Some(painted) = painted {
             for ((name, value), painted) in paint.iter().zip(painted) {
                 if *value != painted {
-                    el.style_to(name, value);
+                    dom::set_style_prop(&style, name, value);
                 }
             }
         }
@@ -1408,7 +1444,14 @@ impl Host {
             .then(|| (property(style.as_ref(), "background-color"), mfill.clone()));
         let fallback_fill = if let Some((background, sheet)) = &fill
             && clear(background)
-            && el.inline("--mfill").is_empty()
+            && {
+                let inline = el.style();
+                inline.length() == 0
+                    || inline
+                        .get_property_value("--mfill")
+                        .unwrap_or_default()
+                        .is_empty()
+            }
             && sheet.trim().is_empty()
         {
             Some(surface_fill_cached(el.as_ref(), bg_cache))
@@ -1531,8 +1574,8 @@ struct Live {
     relative: bool,
     /// Inline values to put back.
     original: [(&'static str, String); 4],
-    last_html_transform: RefCell<String>,
-    last_svg_transform: RefCell<String>,
+    host_style: RefCell<dom::CachedStyle>,
+    svg_style: RefCell<dom::CachedStyle>,
     last_fill: RefCell<String>,
     fast_shape_rendering: Cell<bool>,
     echo_visible: Cell<bool>,
@@ -1552,7 +1595,7 @@ struct Live {
     drawn: RefCell<String>,
     echo_points: RefCell<Vec<(f64, f64)>>,
     echo_d: RefCell<String>,
-    guards: RefCell<(Vec<Listener>, Option<Resizes>, Option<Mutations>)>,
+    guards: RefCell<(Vec<Listener>, Option<Resizes>)>,
 }
 
 /// Keeps subpixel outline precision while settled, and lets the browser choose the faster
@@ -1693,8 +1736,8 @@ impl Live {
             ],
         )?;
         let dots = dom::svg("g", &[("fill", "var(--mfill,transparent)")])?;
-        echo.style_to("display", "none");
-        dots.style_to("display", "none");
+        dom::set_style_prop(&echo.style(), "display", "none");
+        dom::set_style_prop(&dots.style(), "display", "none");
         let _ = svg.append_with_node_3(&path, &echo, &dots);
         let overlays = if el.is(".v-alive,.combo") {
             Overlays::new(&svg)
@@ -1712,9 +1755,19 @@ impl Live {
             path.attr("data-morph-colors", "");
         }
 
-        let original =
-            ["--mfill", "--mstroke", "--mpad", "transform"].map(|name| (name, el.inline(name)));
-        let last_html_transform = RefCell::new(original[3].1.clone());
+        let el_style = el.style();
+        let original = if el_style.length() == 0 {
+            ["--mfill", "--mstroke", "--mpad", "transform"].map(|name| (name, String::new()))
+        } else {
+            ["--mfill", "--mstroke", "--mpad", "transform"]
+                .map(|name| (name, el_style.get_property_value(name).unwrap_or_default()))
+        };
+        let mut host_style = dom::CachedStyle::new();
+        for (name, value) in &original {
+            host_style.seed(name, value.clone());
+        }
+        let mut svg_style = dom::CachedStyle::new();
+        svg_style.seed("transform", String::new());
         let layout_epoch = Cell::new(ENGINE.with(|engine| engine.layout_epoch.get()));
         let live = Rc::new(Self {
             host: Rc::downgrade(host),
@@ -1730,8 +1783,8 @@ impl Live {
             colors,
             relative: initial.static_position,
             original,
-            last_html_transform,
-            last_svg_transform: RefCell::new(String::new()),
+            host_style: RefCell::new(host_style),
+            svg_style: RefCell::new(svg_style),
             last_fill: RefCell::default(),
             fast_shape_rendering: Cell::new(false),
             echo_visible: Cell::new(false),
@@ -1886,16 +1939,7 @@ impl Live {
         if let Some(resizes) = &resizes {
             resizes.observe(el);
         }
-        let repair_host = Rc::downgrade(host);
-        let children = Mutations::new(move |_| {
-            if let Some(host) = repair_host.upgrade() {
-                host.repair();
-            }
-        });
-        if let Some(children) = &children {
-            children.children(el);
-        }
-        self.guards.replace((listeners, resizes, children));
+        self.guards.replace((listeners, resizes));
     }
 
     fn body<R>(&self, host: &Host, f: impl FnOnce(&mut Body) -> R) -> Option<R> {
@@ -1941,9 +1985,9 @@ impl Live {
         self.invalidate_rect();
     }
 
-    fn paint_stroke(&self, el: &HtmlElement) {
+    fn paint_stroke(&self, el: &HtmlElement) -> String {
         if self.resolved.explicit || self.resolved.mode == "fill" {
-            return;
+            return self.original[1].1.clone();
         }
         let [_, (_, stroke), ..] = &self.original;
         let fallback = if el.is(".v-badge.-test") {
@@ -1962,11 +2006,14 @@ impl Live {
         } else {
             stroke.as_str()
         };
+        let wrote = self.host_style.borrow_mut().set_el(el, "--mstroke", value);
         #[cfg(feature = "morph-metrics")]
-        if el.inline("--mstroke") != value {
+        if wrote {
             crate::motion::metrics::record_layout_write();
         }
-        el.style_to("--mstroke", value);
+        #[cfg(not(feature = "morph-metrics"))]
+        let _ = wrote;
+        value.to_string()
     }
 
     fn choose_fill(
@@ -1989,14 +2036,16 @@ impl Live {
 
     fn repaint_initial(&self, host: &Host, initial: &InitialStyle) {
         let el = &host.el;
-        self.paint_stroke(el);
-        if let Some((background, sheet)) = &initial.fill {
+        let painted_stroke = self.paint_stroke(el);
+        let painted_fill = if let Some((background, sheet)) = &initial.fill {
             let next = self.choose_fill(background.clone(), sheet.clone(), initial.fallback_fill);
+            let wrote = self.host_style.borrow_mut().set_el(el, "--mfill", &next);
             #[cfg(feature = "morph-metrics")]
-            if el.inline("--mfill") != next {
+            if wrote {
                 crate::motion::metrics::record_layout_write();
             }
-            el.style_to("--mfill", &next);
+            #[cfg(not(feature = "morph-metrics"))]
+            let _ = wrote;
             let painted = should_mark_painted(
                 self.resolved,
                 &next,
@@ -2004,6 +2053,7 @@ impl Live {
                 preserves_css_paint(el, self.resolved),
             );
             self.set_painted(el, painted);
+            next
         } else if self.resolved.mode != "stroke" {
             let painted = should_mark_painted(
                 self.resolved,
@@ -2012,11 +2062,12 @@ impl Live {
                 false,
             );
             self.set_painted(el, painted);
+            self.original[0].1.clone()
         } else {
             self.set_painted(el, false);
-        }
-        host.painted
-            .replace(Some(["--mfill", "--mstroke"].map(|name| el.inline(name))));
+            self.original[0].1.clone()
+        };
+        host.painted.replace(Some([painted_fill, painted_stroke]));
         // finish_rebuild snapshots the host once after restoring its transition.
     }
 
@@ -2041,11 +2092,13 @@ impl Live {
             let _ = live.svg.class_list().remove_1("v-morph");
             live.suspend_painted(el);
             if live.original[0].1.is_empty() {
+                let wrote = live.host_style.borrow_mut().set_el(el, "--mfill", "");
                 #[cfg(feature = "morph-metrics")]
-                if !el.inline("--mfill").is_empty() {
+                if wrote {
                     crate::motion::metrics::record_layout_write();
                 }
-                el.style_to("--mfill", "");
+                #[cfg(not(feature = "morph-metrics"))]
+                let _ = wrote;
             }
             saved
         } else {
@@ -2108,23 +2161,34 @@ impl Live {
             fallback_fill,
         } = read;
         let el = &host.el;
-        let pending_state = !host.signature.borrow().is_empty()
-            && host.sign_with_corner(&corner) != *host.signature.borrow();
-        live.corner.replace(corner.clone());
+        let structural = host.structural_inputs(&corner);
+        let prev_sig = host.signature.borrow().clone();
+        let pending_state = if prev_sig.is_empty() {
+            false
+        } else {
+            let prev_paint = host.painted.borrow();
+            let [prev_fill, prev_stroke] = prev_paint
+                .as_ref()
+                .map_or(["", ""], |[fill, stroke]| [fill.as_str(), stroke.as_str()]);
+            signature_with_paint(el, structural.clone(), [prev_fill, prev_stroke]) != prev_sig
+        };
+        live.corner.replace(corner);
         live.corner_fresh.set(true);
-        live.paint_stroke(el);
-        if need_fill {
+        let painted_stroke = live.paint_stroke(el);
+        let painted_fill = if need_fill {
             let next = live.choose_fill(background, sheet, fallback_fill);
             #[cfg(feature = "morph-metrics")]
             if !live.svg.class_list().contains("v-morph") {
                 crate::motion::metrics::record_layout_write();
             }
             let _ = live.svg.class_list().add_1("v-morph");
+            let wrote = live.host_style.borrow_mut().set_el(el, "--mfill", &next);
             #[cfg(feature = "morph-metrics")]
-            if el.inline("--mfill") != next {
+            if wrote {
                 crate::motion::metrics::record_layout_write();
             }
-            el.style_to("--mfill", &next);
+            #[cfg(not(feature = "morph-metrics"))]
+            let _ = wrote;
             let painted = should_mark_painted(
                 live.resolved,
                 &next,
@@ -2132,6 +2196,7 @@ impl Live {
                 preserves_css_paint(el, live.resolved),
             );
             live.set_painted(el, painted);
+            next
         } else if live.resolved.mode != "stroke" {
             let painted = should_mark_painted(
                 live.resolved,
@@ -2140,15 +2205,18 @@ impl Live {
                 false,
             );
             live.set_painted(el, painted);
+            live.original[0].1.clone()
         } else {
             live.set_painted(el, false);
-        }
+            live.original[0].1.clone()
+        };
         restore_transition_after_paint(el, transition);
-        host.painted
-            .replace(Some(["--mfill", "--mstroke"].map(|name| el.inline(name))));
+        let next_sig = (!pending_state)
+            .then(|| signature_with_paint(el, structural, [&painted_fill, &painted_stroke]));
+        host.painted.replace(Some([painted_fill, painted_stroke]));
         host.relevant_style.replace(relevant_style_text(el));
-        if !pending_state {
-            host.signature.replace(host.sign_with_corner(&corner));
+        if let Some(next_sig) = next_sig {
+            host.signature.replace(next_sig);
         }
     }
 
@@ -2212,34 +2280,37 @@ impl Live {
     }
 
     fn set_html_transform(&self, el: &HtmlElement, value: &str) {
-        if *self.last_html_transform.borrow() == value {
+        if self.host_style.borrow().matches("transform", value) {
             return;
         }
         #[cfg(feature = "morph-metrics")]
-        {
-            crate::motion::metrics::record_transform_attempt();
-            if el.inline("transform") != value {
-                crate::motion::metrics::record_transform_write();
-            }
+        crate::motion::metrics::record_transform_attempt();
+        let wrote = self.host_style.borrow_mut().set_el(el, "transform", value);
+        #[cfg(feature = "morph-metrics")]
+        if wrote {
+            crate::motion::metrics::record_transform_write();
         }
-        el.style_to("transform", value);
-        self.last_html_transform.replace(value.to_string());
+        #[cfg(not(feature = "morph-metrics"))]
+        let _ = wrote;
     }
 
     fn set_svg_transform(&self, value: &str) {
-        if *self.last_svg_transform.borrow() == value {
+        if self.svg_style.borrow().matches("transform", value) {
             return;
         }
         #[cfg(feature = "morph-metrics")]
-        {
-            crate::motion::metrics::record_transform_attempt();
-            if self.svg.inline("transform") != value {
-                crate::motion::metrics::record_transform_write();
-                crate::motion::metrics::record_aux_write();
-            }
+        crate::motion::metrics::record_transform_attempt();
+        let wrote = self
+            .svg_style
+            .borrow_mut()
+            .set_svg(&self.svg, "transform", value);
+        #[cfg(feature = "morph-metrics")]
+        if wrote {
+            crate::motion::metrics::record_transform_write();
+            crate::motion::metrics::record_aux_write();
         }
-        self.svg.style_to("transform", value);
-        self.last_svg_transform.replace(value.to_string());
+        #[cfg(not(feature = "morph-metrics"))]
+        let _ = wrote;
     }
 
     fn retune_prepare(&self, host: &Host, profile: &MorphProfile) -> bool {
@@ -2432,11 +2503,13 @@ impl Live {
         }
         self.svg.attr("style", &svg_style);
         let mpad = format!("{pad}px");
+        let wrote = self.host_style.borrow_mut().set_el(el, "--mpad", &mpad);
         #[cfg(feature = "morph-metrics")]
-        if el.inline("--mpad") != mpad {
+        if wrote {
             crate::motion::metrics::record_layout_write();
         }
-        el.style_to("--mpad", &mpad);
+        #[cfg(not(feature = "morph-metrics"))]
+        let _ = wrote;
     }
 
     /// Advances and paints one frame. Returns whether another is needed.
@@ -2579,13 +2652,12 @@ impl Live {
         if !cfg.echo && !self.echo_visible.get() {
             return;
         }
-        self.echo_visible.set(cfg.echo);
-        let display = if cfg.echo { "" } else { "none" };
-        #[cfg(feature = "morph-metrics")]
-        if self.echo.inline("display") != display {
+        if self.echo_visible.replace(cfg.echo) != cfg.echo {
+            let display = if cfg.echo { "" } else { "none" };
+            #[cfg(feature = "morph-metrics")]
             crate::motion::metrics::record_aux_write();
+            dom::set_style_prop(&self.echo.style(), "display", display);
         }
-        self.echo.style_to("display", display);
         if cfg.echo {
             let offset = (
                 cfg.echo_off * body.seed.cos(),
@@ -2617,13 +2689,13 @@ impl Live {
         if count == 0 && !self.dots_visible.get() {
             return;
         }
-        self.dots_visible.set(count > 0);
-        let display = if count > 0 { "" } else { "none" };
-        #[cfg(feature = "morph-metrics")]
-        if self.dots.inline("display") != display {
+        let show = count > 0;
+        if self.dots_visible.replace(show) != show {
+            let display = if show { "" } else { "none" };
+            #[cfg(feature = "morph-metrics")]
             crate::motion::metrics::record_aux_write();
+            dom::set_style_prop(&self.dots.style(), "display", display);
         }
-        self.dots.style_to("display", display);
         while self.dots.child_element_count() > count {
             let Some(last) = self.dots.last_element_child() else {
                 break;
@@ -2686,8 +2758,12 @@ impl Drop for Live {
             }
             let _ = el.remove_attribute("data-auto-morph");
         }
+        let style = el.style();
+        let empty = style.length() == 0;
         for (name, value) in &self.original {
-            el.style_to(name, value);
+            if !(value.is_empty() && empty) {
+                dom::set_style_prop(&style, name, value);
+            }
         }
     }
 }
