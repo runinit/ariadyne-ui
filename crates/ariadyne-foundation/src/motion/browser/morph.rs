@@ -627,7 +627,9 @@ fn watch_page() -> Option<Environment> {
             }
             match attr.as_deref() {
                 Some("data-morph") => {
-                    if !morph_targets.contains(&target) {
+                    if record.old_value() != target.get_attribute("data-morph")
+                        && !morph_targets.contains(&target)
+                    {
                         morph_targets.push(target);
                     }
                 }
@@ -659,12 +661,12 @@ fn watch_page() -> Option<Environment> {
         let mut to_sync = Vec::new();
         for host in hosts() {
             let host_el: &Element = host.el.as_ref();
-            if morph_targets
+            if morph_targets.iter().any(|t| {
+                (*t == *host_el && host.live.borrow().is_none())
+                    || (*t != *host_el && t.contains(Some(host_el)))
+            }) || rebuild_targets
                 .iter()
-                .any(|t| *t == *host_el || t.contains(Some(host_el)))
-                || rebuild_targets
-                    .iter()
-                    .any(|t| *t != *host_el && t.contains(Some(host_el)))
+                .any(|t| *t != *host_el && t.contains(Some(host_el)))
             {
                 schedule_rebuild(&host);
             } else if sync_targets
