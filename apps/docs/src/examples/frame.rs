@@ -20,9 +20,7 @@ pub(crate) fn initial_embed_height(
     overlay: bool,
 ) -> u32 {
     match widget {
-        Some("shape-playground") => 760,
         Some("hero-assembly") => 520,
-        Some("workflow-dashboard-chart") => 340,
         _ if name == "organism-assembly" => {
             if compact {
                 match variant {
@@ -307,13 +305,10 @@ pub(super) fn EmbedFrame(
             }
         }
     });
-    let is_shape_studio = request.widget.as_deref() == Some("shape-playground");
     let is_hero_assembly = request.widget.as_deref() == Some("hero-assembly");
     let overlay = crate::inventory::find_entry(&request.name).is_some_and(|e| e.phase == 3)
         && !super::is_inline(&request.name);
-    let max_h = if is_shape_studio {
-        2400
-    } else if is_hero_assembly {
+    let max_h = if is_hero_assembly {
         760
     } else if request.name == "adjuster" {
         3400

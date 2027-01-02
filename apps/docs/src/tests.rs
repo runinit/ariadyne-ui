@@ -303,16 +303,6 @@ fn initial_embed_height_reserves_measured_heights() {
         520
     );
     assert_eq!(
-        examples::initial_embed_height(
-            "shape-playground",
-            None,
-            Some("shape-playground"),
-            false,
-            false
-        ),
-        760
-    );
-    assert_eq!(
         examples::initial_embed_height("button", None, None, false, false),
         240
     );

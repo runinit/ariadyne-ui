@@ -237,7 +237,12 @@ impl Styles {
             original.push((name.into(), current.clone()));
         }
         if current != value {
-            self.el.style_to(name, value);
+            let style = self.el.style();
+            let _ = if value.is_empty() {
+                style.remove_property(name).map(|_| ())
+            } else {
+                style.set_property(name, value)
+            };
         }
     }
     fn restore(&self) {
