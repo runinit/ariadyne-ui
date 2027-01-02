@@ -1654,23 +1654,31 @@ pub fn fonts_settled() -> bool {
 #[doc(hidden)]
 #[allow(missing_docs)]
 pub fn on_fonts_ready(waiter: impl FnOnce() + 'static) {
-    let Some(promise) = document()
-        .and_then(|doc| doc.fonts().ready().ok())
-        .map(JsCast::unchecked_into::<js_sys::Promise>)
-    else {
-        return;
-    };
-    FONT_WAITERS.with(|state| {
+    let (was_empty, settled) = FONT_WAITERS.with(|state| {
         let mut waiters = state.waiters.borrow_mut();
         let was_empty = waiters.is_empty();
         waiters.push(Box::new(waiter));
-        drop(waiters);
-        if was_empty {
-            let callback = state
-                .callback
-                .get_or_init(|| Closure::<dyn FnMut(JsValue)>::new(drain_font_waiters));
-            let _ = promise.then(callback);
-        }
+        (was_empty, state.settled.get())
+    });
+    if !was_empty {
+        return;
+    }
+    let promise = if settled {
+        js_sys::Promise::resolve(&JsValue::UNDEFINED)
+    } else if let Some(promise) = document()
+        .and_then(|doc| doc.fonts().ready().ok())
+        .map(JsCast::unchecked_into::<js_sys::Promise>)
+    {
+        promise
+    } else {
+        FONT_WAITERS.with(|state| state.waiters.borrow_mut().clear());
+        return;
+    };
+    FONT_WAITERS.with(|state| {
+        let callback = state
+            .callback
+            .get_or_init(|| Closure::<dyn FnMut(JsValue)>::new(drain_font_waiters));
+        let _ = promise.then(callback);
     });
 }
 
