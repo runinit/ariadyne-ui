@@ -2,11 +2,6 @@
 /upstream
 /tools/node_modules
 /apps/gallery/dist
-/AGENTS.md
-/CLAUDE.md
-/GEMINI.md
-/.agents/
 /.claude/
 /.gemini/
-/docs/adr/AGENTS.md
 
