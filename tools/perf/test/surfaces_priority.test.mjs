@@ -247,7 +247,7 @@ describe("Wave 10C surface inheritance, nested mode isolation, density tables, a
       const page = await context.newPage();
       attachErrorCollectors(page, "table-density-desktop", errors);
       await page.goto(`${server.origin}/workflows`, { waitUntil: "domcontentloaded" });
-      await waitForDocsReady(page, { expectMainEmbed: false, expectedReadyEmbeds: 1 });
+      await waitForDocsReady(page, { expectMainEmbed: false, expectedReadyEmbeds: 0 });
 
       // Switch metrics panel to Table so both default Table (dashboard-chart-table) and Ledger
       // Table (dashboard-rows-table) are mounted on the Dashboard tab.
@@ -339,7 +339,7 @@ describe("Wave 10C surface inheritance, nested mode isolation, density tables, a
       const page = await touchCtx.newPage();
       attachErrorCollectors(page, "table-density-touch", errors);
       await page.goto(`${server.origin}/workflows`, { waitUntil: "domcontentloaded" });
-      await waitForDocsReady(page, { expectMainEmbed: false, expectedReadyEmbeds: 1 });
+      await waitForDocsReady(page, { expectMainEmbed: false, expectedReadyEmbeds: 0 });
 
       await page.locator('[data-testid="wf-density-compact"]').tap();
       await page.waitForFunction(
@@ -399,7 +399,7 @@ describe("Wave 10C surface inheritance, nested mode isolation, density tables, a
       const page = await context.newPage();
       attachErrorCollectors(page, "scope-surface-propagation", errors);
       await page.goto(`${server.origin}/workflows`, { waitUntil: "domcontentloaded" });
-      await waitForDocsReady(page, { expectMainEmbed: false, expectedReadyEmbeds: 1 });
+      await waitForDocsReady(page, { expectMainEmbed: false, expectedReadyEmbeds: 0 });
 
       await page.locator('[data-testid="wf-tab-watchlist"]').click();
       await page.locator('[data-testid="watchlist-viewport"]').waitFor({

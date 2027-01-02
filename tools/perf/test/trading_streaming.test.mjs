@@ -29,7 +29,7 @@ async function openWatchlist(context, origin, label, errors, touch = false) {
   const page = await context.newPage();
   attachErrorCollectors(page, label, errors);
   await page.goto(`${origin}/workflows`, { waitUntil: "domcontentloaded" });
-  await waitForDocsReady(page, { expectMainEmbed: false, expectedReadyEmbeds: 1 });
+  await waitForDocsReady(page, { expectMainEmbed: false, expectedReadyEmbeds: 0 });
   const tab = page.locator('[data-testid="wf-tab-watchlist"]');
   if (touch) await tab.tap();
   else await tab.click();
@@ -319,7 +319,7 @@ describe("Wave 10B 10k-row streaming watchlist & scoped morph invalidation", () 
       try {
         before = await page.evaluate(() => {
           const probes = (window.__watchlistProbes = []);
-          for (const id of ["wf-theme-paper", "watchlist-order-submit"]) {
+          for (const id of ["wf-scope-dialog-trigger", "watchlist-order-submit"]) {
             const button = document.querySelector(`[data-testid="${id}"]`);
             const svg = button?.querySelector("svg.v-morph");
             if (!svg && id === "watchlist-order-submit") continue;

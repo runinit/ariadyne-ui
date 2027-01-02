@@ -48,7 +48,7 @@ export function workflowFixture(id, ready) {
 
   async function show(page, touch = false) {
     await page.goto(`${server.origin}/workflows`, { waitUntil: "domcontentloaded" });
-    await waitForDocsReady(page, { expectedReadyEmbeds: 1 });
+    await waitForDocsReady(page, { expectedReadyEmbeds: 0 });
     const tab = page.getByTestId(`wf-tab-${id}`);
     if (touch) await tab.tap();
     else await tab.click();

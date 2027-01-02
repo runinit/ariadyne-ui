@@ -171,7 +171,13 @@ pub fn candidate(
     let explicit_mode = ["fill", "stroke", "both"]
         .into_iter()
         .find(|m| requested == Some(*m));
-    if suppressed_by_ancestor(explicit_mode, el.within(r#"[data-morph="none"]"#).is_some()) {
+    // Top-layer `[popover]` overlays (Sheet, Dialog, Popover, Menu, Select) keep their trigger's
+    // DOM ancestry (D6); stop ancestor `data-morph="none"` inheritance at the nearest `[popover]`
+    // boundary unless that popover (or a descendant inside it) explicitly sets `data-morph="none"`.
+    let ancestor_morph_none = el
+        .within(r#"[data-morph="none"],[popover]"#)
+        .is_some_and(|boundary| boundary.get_attribute("data-morph").as_deref() == Some("none"));
+    if suppressed_by_ancestor(explicit_mode, ancestor_morph_none) {
         return None;
     }
     let (selector, fallback) = members(category);

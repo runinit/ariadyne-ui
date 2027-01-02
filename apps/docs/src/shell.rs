@@ -880,7 +880,6 @@ pub(crate) fn DocsLayout() -> Element {
             main {
                 id: "docs-main",
                 class: "docs-main",
-                "data-morph-isolate": "true",
                 "data-docs-width": width_mode,
                 tabindex: "-1",
                 Outlet::<Route> {}
