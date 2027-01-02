@@ -242,6 +242,14 @@ struct GlyphTile {
     bottom: f64,
 }
 
+struct RevealGeometry {
+    origin: ThemeRevealOrigin,
+    width: f64,
+    height: f64,
+    phase: f64,
+    control_path: String,
+}
+
 struct RevealState {
     scope: HtmlElement,
     canvas: HtmlElement,
@@ -250,7 +258,9 @@ struct RevealState {
     ready: bool,
     done: bool,
     duration: f64,
+    geometry: RevealGeometry,
     lane: Option<LiveLane>,
+    animation: Option<JsValue>,
     view: Option<JsValue>,
     saved_styles: Vec<(&'static str, String)>,
     saved_attrs: Vec<(&'static str, Option<String>)>,
@@ -409,8 +419,86 @@ fn skip_view_transition(view: &JsValue) {
     }
 }
 
+fn cancel_animation(anim: &JsValue) {
+    if let Ok(cancel) = js_sys::Reflect::get(anim, &JsValue::from_str("cancel"))
+        && let Ok(func) = cancel.dyn_into::<js_sys::Function>()
+    {
+        let _ = func.call0(anim);
+    }
+}
+
+fn start_waapi_reveal(state: &Rc<RefCell<RevealState>>, duration_s: f64) -> Option<JsValue> {
+    let (canvas, origin, width, height, phase, control_path) = {
+        let s = state.borrow();
+        (
+            s.canvas.clone(),
+            s.geometry.origin,
+            s.geometry.width,
+            s.geometry.height,
+            s.geometry.phase,
+            s.geometry.control_path.clone(),
+        )
+    };
+    let animate_fn = js_sys::Reflect::get(&canvas, &JsValue::from_str("animate"))
+        .ok()
+        .and_then(|v| v.dyn_into::<js_sys::Function>().ok())?;
+    const STEPS: usize = 28;
+    let keyframes = js_sys::Array::new();
+    for i in 0..=STEPS {
+        let u = i as f64 / STEPS as f64;
+        let p = crate::motion::animation::bezier([0.42, 0.0, 0.18, 1.0], u);
+        let path = theme_reveal_path(p, origin, width, height, phase);
+        let frame = js_sys::Object::new();
+        let _ = js_sys::Reflect::set(
+            &frame,
+            &JsValue::from_str("clipPath"),
+            &JsValue::from_str(&format!(r#"path("{path}{control_path}")"#)),
+        );
+        keyframes.push(&frame);
+    }
+    let opts = js_sys::Object::new();
+    let _ = js_sys::Reflect::set(
+        &opts,
+        &JsValue::from_str("duration"),
+        &JsValue::from_f64(duration_s * 1000.0),
+    );
+    let _ = js_sys::Reflect::set(
+        &opts,
+        &JsValue::from_str("easing"),
+        &JsValue::from_str("linear"),
+    );
+    let _ = js_sys::Reflect::set(
+        &opts,
+        &JsValue::from_str("pseudoElement"),
+        &JsValue::from_str("::view-transition-new(root)"),
+    );
+    let _ = js_sys::Reflect::set(
+        &opts,
+        &JsValue::from_str("fill"),
+        &JsValue::from_str("forwards"),
+    );
+    let anim = animate_fn.call2(&canvas, &keyframes, &opts).ok()?;
+    if let Ok(finished) = js_sys::Reflect::get(&anim, &JsValue::from_str("finished"))
+        && let Ok(promise) = finished.dyn_into::<js_sys::Promise>()
+    {
+        let done_state = state.clone();
+        let on_done = Closure::<dyn FnMut(JsValue)>::new(move |_: JsValue| {
+            finish_reveal(&done_state);
+        });
+        let err_state = state.clone();
+        let on_err = Closure::<dyn FnMut(JsValue)>::new(move |_: JsValue| {
+            finish_reveal(&err_state);
+        });
+        let _ = promise.then2(&on_done, &on_err);
+        let mut s = state.borrow_mut();
+        s.handles.push(Box::new(on_done));
+        s.handles.push(Box::new(on_err));
+    }
+    Some(anim)
+}
+
 fn finish_reveal(state: &Rc<RefCell<RevealState>>) {
-    let (scope, canvas, requested, view, saved_styles, saved_attrs, handles, lane) = {
+    let (scope, canvas, requested, view, saved_styles, saved_attrs, handles, lane, animation) = {
         let mut s = state.borrow_mut();
         if s.done {
             return;
@@ -425,9 +513,13 @@ fn finish_reveal(state: &Rc<RefCell<RevealState>>) {
             std::mem::take(&mut s.saved_attrs),
             std::mem::take(&mut s.handles),
             s.lane.take(),
+            s.animation.take(),
         )
     };
     drop(lane);
+    if let Some(anim) = animation {
+        cancel_animation(&anim);
+    }
     scope.attr("data-mode", requested.as_str());
     if let Some(view) = view {
         skip_view_transition(&view);
@@ -435,8 +527,9 @@ fn finish_reveal(state: &Rc<RefCell<RevealState>>) {
     let is_active =
         ACTIVE.with_borrow(|active| active.as_ref().is_some_and(|a| Rc::ptr_eq(&a.state, state)));
     if is_active {
+        let style = canvas.style();
         for (name, value) in saved_styles {
-            canvas.style_to(name, &value);
+            dom::set_style_prop(&style, name, &value);
         }
         for (name, value) in saved_attrs {
             match value {
@@ -452,18 +545,61 @@ fn finish_reveal(state: &Rc<RefCell<RevealState>>) {
 }
 
 fn run_reveal(state: &Rc<RefCell<RevealState>>) {
-    let (target, duration, lane) = {
+    let (target, duration, existing_anim, existing_lane) = {
         let mut s = state.borrow_mut();
         if s.done {
             return;
         }
         let target = if s.requested == s.to { 1.0 } else { 0.0 };
         let speed = store::settings().flow.speed.max(0.25);
-        (target, s.duration / speed, s.lane.take())
+        (
+            target,
+            s.duration / speed,
+            s.animation.clone(),
+            s.lane.take(),
+        )
     };
-    let Some(lane) = lane else {
+    if let Some(anim) = existing_anim {
+        if let Ok(rev) = js_sys::Reflect::get(&anim, &JsValue::from_str("reverse"))
+            && let Ok(func) = rev.dyn_into::<js_sys::Function>()
+        {
+            let _ = func.call0(&anim);
+        }
         return;
-    };
+    }
+    if existing_lane.is_none()
+        && let Some(anim) = start_waapi_reveal(state, duration)
+    {
+        let mut s = state.borrow_mut();
+        if s.done {
+            cancel_animation(&anim);
+        } else {
+            s.animation = Some(anim);
+        }
+        return;
+    }
+    let lane = existing_lane.unwrap_or_else(|| {
+        let s = state.borrow();
+        let canvas = s.canvas.clone();
+        let origin = s.geometry.origin;
+        let width = s.geometry.width;
+        let height = s.geometry.height;
+        let phase = s.geometry.phase;
+        let control_path = s.geometry.control_path.clone();
+        drop(s);
+        let lane_state = state.clone();
+        LiveLane::new(0.0, move |value| {
+            if lane_state.borrow().done {
+                return;
+            }
+            let path = theme_reveal_path(value, origin, width, height, phase);
+            dom::set_style_prop(
+                &canvas.style(),
+                "--v-theme-clip",
+                &format!(r#"path("{path}{control_path}")"#),
+            );
+        })
+    });
     let transition = Transition::tween(duration, [0.42, 0.0, 0.18, 1.0]);
     let done_state = state.clone();
     lane.to(target, transition, move || finish_reveal(&done_state));
@@ -609,14 +745,10 @@ pub fn apply_theme(
     .into_iter()
     .map(|name| (name, canvas.inline(name)))
     .collect::<Vec<_>>();
-    let saved_attrs = [
-        "data-theme-reveal",
-        "data-theme-progress",
-        "data-theme-origin",
-    ]
-    .into_iter()
-    .map(|name| (name, canvas.get_attribute(name)))
-    .collect::<Vec<_>>();
+    let saved_attrs = ["data-theme-reveal", "data-theme-origin"]
+        .into_iter()
+        .map(|name| (name, canvas.get_attribute(name)))
+        .collect::<Vec<_>>();
 
     let control_path = toggle
         .as_ref()
@@ -687,59 +819,43 @@ pub fn apply_theme(
         ready: false,
         done: false,
         duration,
+        geometry: RevealGeometry {
+            origin,
+            width,
+            height,
+            phase,
+            control_path: control_path.clone(),
+        },
         lane: None,
+        animation: None,
         view: None,
         saved_styles,
         saved_attrs,
         handles: Vec::new(),
     }));
 
-    let lane = LiveLane::new(0.0, {
-        let state = state.clone();
-        let canvas = canvas.clone();
-        let doc = doc.clone();
-        let control_path = control_path.clone();
-        let toggle = toggle.clone();
-        let glyph = glyph.clone();
-        let glyph_box = glyph_box.clone();
-        let glyph_painted = std::cell::Cell::new(false);
-        move |value| {
-            if state.borrow().done {
-                return;
-            }
-            if !glyph_painted.replace(true) {
-                paint_glyph(
-                    &doc,
-                    &canvas,
-                    toggle.as_ref(),
-                    glyph.as_ref(),
-                    glyph_box.as_ref(),
-                    glyph_tile.as_ref(),
-                    (width, height),
-                );
-            }
-            let path = theme_reveal_path(value, origin, width, height, phase);
-            canvas.style_to(
-                "--v-theme-clip",
-                &format!(r#"path("{path}{control_path}")"#),
-            );
-            let progress = ((value * 10_000.0).round() / 10_000.0).to_string();
-            canvas.attr("data-theme-progress", &progress);
-        }
-    });
-    state.borrow_mut().lane = Some(lane);
-
     ACTIVE.with_borrow_mut(|active| {
         *active = Some(ActiveReveal {
             state: state.clone(),
         });
     });
+    paint_glyph(
+        &doc,
+        &canvas,
+        toggle.as_ref(),
+        glyph.as_ref(),
+        glyph_box.as_ref(),
+        glyph_tile.as_ref(),
+        (width, height),
+    );
+    let initial_path = theme_reveal_path(0.0, origin, width, height, phase);
+    dom::set_style_prop(
+        &canvas.style(),
+        "--v-theme-clip",
+        &format!(r#"path("{initial_path}{control_path}")"#),
+    );
     canvas.attr("data-theme-reveal", mode.as_str());
     canvas.attr("data-theme-origin", &format!("{} {}", origin.x, origin.y));
-    // Trigger initial paint now that `data-theme-reveal` is set.
-    if let Some(lane) = state.borrow().lane.as_ref() {
-        lane.jump(0.0);
-    }
 
     let mut handles: Vec<Box<dyn Any>> = Vec::new();
     let sub = store::subscribe({
