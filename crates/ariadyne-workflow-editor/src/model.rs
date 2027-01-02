@@ -17,8 +17,8 @@ pub const MAX_NODE_X: i32 = CANVAS_WIDTH - NODE_WIDTH;
 pub const MAX_NODE_Y: i32 = CANVAS_HEIGHT - NODE_HEIGHT;
 /// Vertical offset from a node's top edge to the vertical center of its first port row.
 ///
-/// Matches `.wf-ed-node-header` (`--s-10` = 40px) + `.wf-ed-node-ports` top padding (`--s-2` = 8px)
-/// + half of a port row (`--s-8` / 2 = 16px).
+/// Matches `.v-node` top border (1px) + `.v-node__header` (43px) + `.v-node__ports` top padding
+/// (`--s-1` = 4px) + half of a port row (`--s-8` / 2 = 16px).
 pub const PORT_TOP_OFFSET: i32 = 64;
 /// Vertical pitch between consecutive port rows of the same direction (`--s-8` = 32px).
 pub const PORT_ROW_HEIGHT: i32 = 32;

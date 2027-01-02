@@ -31,6 +31,13 @@ fn workflow_editor_renders_slots_aria_quoted_attrs_and_forwards_attrs() {
             r#"data-slot="workflow-editor-node""#,
             r#"data-slot="workflow-editor-edge""#,
             r#"data-slot="workflow-editor-port""#,
+            r#"data-slot="toolbar""#,
+            r#"data-slot="native-select""#,
+            r#"data-slot="pattern-background""#,
+            r#"data-slot="copy-button""#,
+            "v-node v-workflow__node",
+            "v-node__port v-workflow__port",
+            r#"data-morph="both""#,
             r#"data-testid="wf-ed-test-root""#,
             "host-extra",
             r#"role="status""#,
@@ -51,25 +58,34 @@ fn two_workflow_editor_instances_generate_distinct_control_ids() {
             WorkflowEditor { "data-testid": "wf-b" }
         }
     });
-    assert_contains_all(
-        &html,
-        &[
-            r#"data-testid="wf-a""#,
-            r#"data-testid="wf-b""#,
-            r#"id="wf-ed-0-label""#,
-            r#"id="wf-ed-1-label""#,
-            r#"id="wf-ed-0-desc""#,
-            r#"id="wf-ed-1-desc""#,
-            r#"id="wf-ed-0-connect-source""#,
-            r#"id="wf-ed-1-connect-source""#,
-            r#"id="wf-ed-0-connect-target""#,
-            r#"id="wf-ed-1-connect-target""#,
-            r#"id="wf-ed-0-snapshot""#,
-            r#"id="wf-ed-1-snapshot""#,
-        ],
-    );
-    assert_eq!(html.matches(r#"id="wf-ed-0-label""#).count(), 1);
-    assert_eq!(html.matches(r#"id="wf-ed-1-label""#).count(), 1);
+    assert_contains_all(&html, &[r#"data-testid="wf-a""#, r#"data-testid="wf-b""#]);
+    for suffix in [
+        "label",
+        "desc",
+        "connect-source",
+        "connect-target",
+        "snapshot",
+    ] {
+        let needle_suffix = format!("-{suffix}\"");
+        let ids: Vec<&str> = html
+            .match_indices(r#" id="wf-ed-"#)
+            .filter_map(|(idx, _)| {
+                let rest = &html[idx + 5..];
+                let end = rest.find('"')?;
+                let id = &rest[..end + 1];
+                id.ends_with(&needle_suffix).then_some(&id[..end])
+            })
+            .collect();
+        assert_eq!(
+            ids.len(),
+            2,
+            "expected 2 distinct wf-ed-*-{suffix} ids, got {ids:?}"
+        );
+        assert_ne!(
+            ids[0], ids[1],
+            "expected distinct wf-ed-*-{suffix} ids across instances"
+        );
+    }
 }
 
 #[test]
@@ -91,7 +107,7 @@ fn workflow_editor_embedded_props_hide_header_and_snapshot_panel() {
         ],
     );
     for omitted in [
-        "wf-ed-header",
+        "v-workflow__header",
         r#"data-testid="wf-ed-metrics""#,
         r#"data-testid="wf-ed-snapshot-json""#,
         r#"data-testid="wf-ed-snapshot-export""#,

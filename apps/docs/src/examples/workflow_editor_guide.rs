@@ -7,7 +7,7 @@ use dioxus::prelude::*;
 
 static WORKFLOW_EDITOR_GUIDE: ComponentGuide = ComponentGuide {
     name: "workflow-editor",
-    description: "Data-only visual workflow graph builder with typed node ports, DAG cycle detection, pointer and keyboard editing, bounded undo/redo, and strict versioned JSON snapshots.",
+    description: "Organic Living Graph editor with shaped morphing nodes, magnetic typed ports, layered pigment splines, DAG cycle detection, bounded undo/redo, and strict versioned JSON snapshots.",
     variants: &["default", "embedded"],
     sizes: &[],
     configurable_radius: false,
@@ -23,7 +23,7 @@ static WORKFLOW_EDITOR_GUIDE: ComponentGuide = ComponentGuide {
         "Shortcuts stay scoped to the editor, ignore text inputs and IME composition, and always yield `Ctrl/Cmd+K` to host command palettes.",
         "Announces state changes via `role=\"status\" aria-live=\"polite\"`, validation errors via `role=\"alert\"`, and provides unique per-instance label/input IDs via `use_instance_id`.",
     ],
-    related: &["editable-grid", "card", "button", "textarea"],
+    related: &["editable-grid", "toolbar", "pattern-background", "shape"],
     rust_exports: &[
         "WorkflowEditor",
         "WorkflowGraph",
@@ -47,7 +47,7 @@ static WORKFLOW_EDITOR_GUIDE: ComponentGuide = ComponentGuide {
         "edge_bezier_path",
         "parse_port_ref",
     ],
-    artwork_shape: "table-grid",
+    artwork_shape: "seed-wing",
 };
 
 /// Looks up guide metadata for `"workflow-editor"`.

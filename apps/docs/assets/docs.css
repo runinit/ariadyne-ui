@@ -3450,8 +3450,8 @@ figure.docs-specimen-card {
 }
 
 /* Page wrapper spacing for /workflow-editor; component styles live in ariadyne-workflow-editor.css. */
-.wf-ed-page {
+.v-workflow-page {
   width: 100%;
   min-width: 0;
-  padding-block: var(--s-6) var(--s-16);
+  padding-block: 0 var(--s-16);
 }

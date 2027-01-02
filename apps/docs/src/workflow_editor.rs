@@ -7,7 +7,7 @@ use dioxus::prelude::*;
 #[component]
 pub(crate) fn WorkflowEditor() -> Element {
     rsx! {
-        div { class: "wf-ed-page",
+        div { class: "v-workflow-page",
             UiWorkflowEditor { "data-testid": "workflow-editor-root" }
         }
     }
