@@ -2,9 +2,9 @@
   "private": true,
   "description": "Development-only browser testing and CSS coexistence tooling; nothing here ships.",
   "dependencies": {
-    "@tailwindcss/cli": "4.3.3",
-    "playwright-core": "1.63.0",
-    "tailwindcss": "4.3.3"
+    "@tailwindcss/cli": "4.3.5",
+    "playwright-core": "1.66.1",
+    "tailwindcss": "4.3.5"
   },
   "devDependencies": {
     "axe-core": "^4.14.1"
