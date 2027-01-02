@@ -66,8 +66,17 @@
     padding: clamp(20px, 4vw, 48px);
     border: 0;
     border-radius: 0 0 var(--r-card-sm) var(--r-card-sm);
-    background: color-mix(in srgb, var(--v-paper) 96%, var(--v-beige));
+    background: color-mix(in srgb, var(--v-canvas) 72%, var(--v-beige));
+    box-shadow:
+      inset 0 1px 0 color-mix(in srgb, var(--v-edge) 18%, transparent),
+      inset 0 6px 14px -10px color-mix(in srgb, var(--v-ink) 12%, transparent);
     color: var(--v-text);
+  }
+  :root[data-mode="dark"] .v-preview .v-preview__canvas {
+    background: var(--v-canvas);
+    box-shadow:
+      inset 0 1px 0 color-mix(in srgb, var(--v-border) 55%, transparent),
+      inset 0 8px 18px -12px rgba(0, 0, 0, 0.55);
   }
   .v-preview__canvas > .v-btn {
     justify-self: start;

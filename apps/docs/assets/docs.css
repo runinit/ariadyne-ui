@@ -2200,7 +2200,10 @@ html:has(.docs-shell) {
 
 .docs-preview-stage {
   padding: var(--s-8);
-  background-color: color-mix(in srgb, var(--v-paper) 96%, var(--v-beige));
+  background-color: color-mix(in srgb, var(--v-canvas) 72%, var(--v-beige));
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--v-edge) 18%, transparent),
+    inset 0 6px 14px -10px color-mix(in srgb, var(--v-ink) 12%, transparent);
   border-radius: 0 0 calc(var(--r-panel) - 1px) calc(var(--r-panel) - 1px);
   position: relative;
   isolation: isolate;
@@ -2210,6 +2213,37 @@ html:has(.docs-shell) {
   display: grid;
   min-width: 0;
   overflow-x: auto;
+}
+
+:root[data-mode="dark"] .docs-preview-stage:not([data-mode="light"]),
+.docs-preview-stage[data-mode="dark"] {
+  background-color: var(--v-canvas);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--v-border) 55%, transparent),
+    inset 0 8px 18px -12px rgba(0, 0, 0, 0.55);
+}
+
+.docs-preview-stage[data-ground="paper"] {
+  background-color: var(--v-paper);
+}
+
+.docs-preview-stage[data-ground="ink"] {
+  background-color: var(--v-structure);
+  color: var(--on-structure);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--structure-line) 55%, transparent);
+}
+
+.docs-preview-stage[data-ground="ink"] .docs-specimen-heading > h3 {
+  color: var(--on-structure);
+}
+
+.docs-preview-stage[data-ground="ink"]
+  :is(.docs-specimen-heading > [data-slot="meta"], .docs-specimen-caption) {
+  color: var(--sidebar-muted);
+}
+
+.docs-preview-stage[data-ground="ink"] .docs-stage-bg {
+  --v-text-3: var(--sidebar-muted);
 }
 
 .docs-preview-stack {
@@ -2298,9 +2332,20 @@ figure.docs-specimen-card {
   gap: var(--s-3);
   margin: 0;
   min-width: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
+  padding: var(--s-4);
+  border: 1px solid color-mix(in srgb, var(--v-border) 50%, transparent);
+  border-radius: var(--r-card-sm);
+  background: color-mix(in srgb, var(--v-canvas) 62%, transparent);
+}
+
+:root[data-mode="dark"] .docs-preview-stage:not([data-mode="light"]) figure.docs-specimen-card,
+.docs-preview-stage[data-mode="dark"] figure.docs-specimen-card {
+  background: color-mix(in srgb, var(--v-beige-2) 60%, transparent);
+}
+
+.docs-preview-stage[data-ground="ink"] figure.docs-specimen-card {
+  border-color: var(--structure-line);
+  background: var(--structure-quiet);
 }
 
 .docs-specimen-caption {
