@@ -8,6 +8,7 @@ members = [
     "crates/ariadyne-overlays",
     "crates/ariadyne-effects",
     "crates/ariadyne-charts",
+    "crates/ariadyne-grid",
     "crates/ariadyne-webgl",
     "crates/ariadyne-ui",
     "apps/gallery",
@@ -30,6 +31,7 @@ ariadyne-organisms = { path = "crates/ariadyne-organisms" }
 ariadyne-overlays = { path = "crates/ariadyne-overlays" }
 ariadyne-effects = { path = "crates/ariadyne-effects" }
 ariadyne-charts = { path = "crates/ariadyne-charts" }
+ariadyne-grid = { path = "crates/ariadyne-grid" }
 ariadyne-webgl = { path = "crates/ariadyne-webgl" }
 ariadyne-ui = { path = "crates/ariadyne-ui" }
 dioxus = { version = "=0.7.10", default-features = false }

@@ -13,7 +13,7 @@ const PUBLIC_API_TEST_PATH = path.join(UI_CRATE, "tests/public_api_surface.rs");
 const INVENTORY_JSON_PATH = path.join(ROOT, "docs/inventory.json");
 const DOCS_INVENTORY_RS_PATH = path.join(ROOT, "apps/docs/src/inventory.rs");
 
-const FEATURE_TIERS = ["primitives", "organisms", "overlays", "charts", "effects", "webgl"];
+const FEATURE_TIERS = ["primitives", "organisms", "overlays", "charts", "effects", "webgl", "grid"];
 
 function readText(filePath) {
   return fs.readFileSync(filePath, "utf8");

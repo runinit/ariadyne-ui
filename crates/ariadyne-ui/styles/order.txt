@@ -167,3 +167,4 @@ layout
 toolbar
 bottom-nav
 hold-button
+editable-grid

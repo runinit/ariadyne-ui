@@ -89,16 +89,16 @@ fn render_route(path: &str) -> String {
 #[test]
 fn inventory_counts_match_all_ported() {
     assert_eq!(ported_count(), 172);
-    assert_eq!(extension_count(), 27);
+    assert_eq!(extension_count(), 28);
     assert_eq!(block_count(), 8);
-    assert_eq!(total_count(), 199);
-    assert_eq!(done_count(), 199);
+    assert_eq!(total_count(), 200);
+    assert_eq!(done_count(), 200);
     assert_eq!(
         all_entries()
             .iter()
             .filter(|entry| entry.status == ComponentStatus::Done)
             .count(),
-        199
+        200
     );
 }
 
@@ -205,8 +205,8 @@ fn every_component_has_complete_guide_code_and_ssr_example() {
             );
         }
     }
-    assert_eq!(inline, 79);
-    assert_eq!(registered_count, 199);
+    assert_eq!(inline, 80);
+    assert_eq!(registered_count, 200);
 }
 
 #[test]
@@ -339,7 +339,7 @@ fn top_level_routes_render_via_ssr() {
     assert!(landing.contains("widget=shape-playground"));
     assert!(landing.contains("docs-atmosphere"));
     assert!(!landing.contains("widget=atmosphere"));
-    assert!(landing.contains("199"), "landing missing live count");
+    assert!(landing.contains("200"), "landing missing live count");
 
     let getting_started = render_route("/getting-started");
     assert!(
@@ -363,7 +363,7 @@ fn top_level_routes_render_via_ssr() {
 
     let catalog = render_route("/docs");
     assert!(
-        catalog.contains("199 / 199 live"),
+        catalog.contains("200 / 200 live"),
         "catalog missing live badge"
     );
     assert!(catalog.contains("Button"), "catalog missing Button");
@@ -867,6 +867,59 @@ fn phase_11f_wave1_routes_and_search_aliases() {
             search_catalog(query).first().map(|h| h.entry.name),
             Some(target),
             "alias `{query}` should rank `{target}` first"
+        );
+    }
+}
+
+#[test]
+fn phase_11f_wave2_routes_and_search_aliases() {
+    let grid_page = render_route("/docs/editable-grid");
+    for expected in [
+        r#"data-example="editable-grid""#,
+        r#"data-slot="editable-grid""#,
+        r#"data-slot="editable-grid-viewport""#,
+        r#"data-testid="editable-grid-showcase""#,
+        "docs-install-card",
+        "docs-source-explorer",
+        "crates/ariadyne-grid/src/ui/editable_grid.rs",
+        r#"features = [&#34;grid&#34;]"#,
+        "Primitives + ariadyne-grid.css",
+    ] {
+        assert!(
+            grid_page.contains(expected),
+            "/docs/editable-grid missing {expected}"
+        );
+    }
+
+    let editor = render_route("/workflow-editor");
+    for expected in [
+        r#"data-slot="workflow-editor""#,
+        r#"data-testid="workflow-editor-root""#,
+        r#"data-testid="wf-ed-canvas""#,
+        r#"data-testid="wf-ed-add-trigger""#,
+        r#"data-testid="wf-ed-connect-submit""#,
+        r#"data-testid="wf-ed-snapshot-export""#,
+        r#"data-testid="wf-ed-live-status""#,
+        r#"role="status""#,
+        r#"aria-live="polite""#,
+        r#"data-testid="wf-ed-metrics""#,
+    ] {
+        assert!(
+            editor.contains(expected),
+            "/workflow-editor missing {expected}"
+        );
+    }
+
+    for query in [
+        "EditableDataGrid",
+        "data grid",
+        "spreadsheet",
+        "cell editing",
+    ] {
+        assert_eq!(
+            search_catalog(query).first().map(|h| h.entry.name),
+            Some("editable-grid"),
+            "alias `{query}` should rank `editable-grid` first"
         );
     }
 }

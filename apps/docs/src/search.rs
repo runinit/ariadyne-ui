@@ -56,6 +56,10 @@ const SEARCH_ALIASES: &[(&str, &str)] = &[
     ("bottom navigation", "bottom-nav"),
     ("HoldButton", "hold-button"),
     ("press and hold", "hold-button"),
+    ("EditableDataGrid", "editable-grid"),
+    ("data grid", "editable-grid"),
+    ("spreadsheet", "editable-grid"),
+    ("cell editing", "editable-grid"),
 ];
 
 /// A ranked search hit returned by [`search_catalog`].

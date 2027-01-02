@@ -47,6 +47,10 @@ const CHARTS_BUNDLE: Asset = asset!("/assets/ariadyne-charts.css", AssetOptions:
 const EFFECTS_BUNDLE: Asset = asset!("/assets/ariadyne-effects.css", AssetOptions::css());
 #[cfg(all(not(feature = "full"), feature = "webgl"))]
 const WEBGL_BUNDLE: Asset = asset!("/assets/ariadyne-webgl.css", AssetOptions::css());
+#[cfg(all(feature = "grid", not(feature = "embedded-styles")))]
+const GRID_BUNDLE: Asset = asset!("/assets/ariadyne-grid.css", AssetOptions::css());
+#[cfg(all(feature = "grid", feature = "embedded-styles"))]
+const GRID_BUNDLE: Asset = asset!("/assets/ariadyne-grid-embedded.css", AssetOptions::css());
 
 // The bundle names these files, so they keep their names. Nothing in Rust refers to them.
 #[used]
@@ -107,13 +111,7 @@ pub fn AriadyneRoot(
     }
 }
 
-/// Loads the library stylesheet(s) for enabled Cargo features and its two fonts. Render it once,
-/// near the root.
-///
-/// Dark mode follows `data-mode="dark"` on the document element.
-#[doc(alias = "CojeevStyles")]
-#[component]
-pub fn AriadyneStyles() -> Element {
+fn render_base_styles() -> Element {
     #[cfg(feature = "full")]
     {
         let linked = use_hook(|| has_static_head_link(&BUNDLE));
@@ -205,6 +203,27 @@ pub fn AriadyneStyles() -> Element {
                     }
                 }
             }
+        }
+    }
+}
+
+/// Loads the library stylesheet(s) for enabled Cargo features and its two fonts. Render it once,
+/// near the root.
+///
+/// Dark mode follows `data-mode="dark"` on the document element.
+#[doc(alias = "CojeevStyles")]
+#[component]
+pub fn AriadyneStyles() -> Element {
+    let base = render_base_styles();
+    #[cfg(not(feature = "grid"))]
+    {
+        base
+    }
+    #[cfg(feature = "grid")]
+    {
+        rsx! {
+            {base}
+            document::Stylesheet { href: GRID_BUNDLE }
         }
     }
 }

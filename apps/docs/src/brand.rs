@@ -100,6 +100,17 @@ pub(crate) fn SiteHeader() -> Element {
                     "Workflows"
                 }
                 Button {
+                    variant: if matches!(current, Route::WorkflowEditor {}) {
+                        ButtonVariant::Secondary
+                    } else {
+                        ButtonVariant::Ghost
+                    },
+                    size: ButtonSize::Sm,
+                    aria_current: matches!(current, Route::WorkflowEditor {}).then_some("page"),
+                    r#as: move |slot: Slot| route_slot(Route::WorkflowEditor {}, slot, None),
+                    "Graph"
+                }
+                Button {
                     variant: if matches!(current, Route::Recipes {}) {
                         ButtonVariant::Secondary
                     } else {
@@ -202,6 +213,14 @@ pub(crate) fn SiteHeader() -> Element {
                             variant: ButtonVariant::Ghost,
                             full_width: true,
                             r#as: move |slot: Slot| {
+                                route_slot(Route::WorkflowEditor {}, slot, Some(Callback::new(move |()| mobile_open.set(false))))
+                            },
+                            "Graph"
+                        }
+                        Button {
+                            variant: ButtonVariant::Ghost,
+                            full_width: true,
+                            r#as: move |slot: Slot| {
                                 route_slot(Route::Recipes {}, slot, Some(Callback::new(move |()| mobile_open.set(false))))
                             },
                             "Recipes"
@@ -269,6 +288,7 @@ pub(crate) fn SiteFooter(
                 div { class: "story-footer-links",
                     Link { to: Route::Catalog {}, class: "story-link", "Components" }
                     Link { to: Route::Workflows {}, class: "story-link", "Workflows" }
+                    Link { to: Route::WorkflowEditor {}, class: "story-link", "Graph" }
                     Link { to: Route::Recipes {}, class: "story-link", "Recipes" }
                     Link { to: Route::Hooks {}, class: "story-link", "Hooks" }
                     Link { to: Route::ThemeStudio {}, class: "story-link", "Studio" }

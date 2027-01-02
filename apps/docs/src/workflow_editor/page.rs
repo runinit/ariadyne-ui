@@ -1,19 +1,21 @@
 //! Interactive Dioxus component for the local visual workflow editor (`/workflow-editor`).
 
+#[cfg(target_arch = "wasm32")]
+use super::model::clamp_position;
 use super::{
     codec::{INVALID_SNAPSHOT_SAMPLE, WORKFLOW_SNAPSHOT_VERSION, decode_snapshot, encode_snapshot},
     history::WorkflowHistory,
     model::{
         CANVAS_HEIGHT, CANVAS_WIDTH, NodeKind, PortDir, WorkflowGraph, WorkflowNode,
-        clamp_position, edge_bezier_path, parse_port_ref, port_anchor_at,
+        edge_bezier_path, parse_port_ref, port_anchor_at,
     },
 };
 use crate::brand::{SiteFooter, SiteHeader};
 use ariadyne_ui::ui::{
     Alert, AlertBody, AlertDescription, AlertTitle, AlertVariant, Badge, BadgeSize, BadgeVariant,
     Button, ButtonSize, ButtonType, ButtonVariant, Card, CardContent, CardDescription, CardHeader,
-    CardTitle, Container, ContainerSize, Inline, Input, InputSize, LayoutAlign, LayoutJustify,
-    Separator, Space, Stack, Textarea,
+    CardSize, CardTitle, CardVariant, Container, ContainerSize, Inline, Input, InputSize,
+    LayoutAlign, LayoutJustify, Separator, Space, Stack, Textarea,
 };
 use dioxus::prelude::*;
 #[cfg(target_arch = "wasm32")]
@@ -745,6 +747,67 @@ pub(crate) fn WorkflowEditor() -> Element {
         },
     );
 
+    #[cfg(target_arch = "wasm32")]
+    let mut drag_listeners = use_hook(|| CopyValue::new(None::<DragListeners>));
+    #[cfg(target_arch = "wasm32")]
+    let on_drag_move = use_callback(move |(cx, cy): (f64, f64)| {
+        let Some(session) = drag_session.peek().clone() else {
+            return;
+        };
+        let dx = (cx - session.start_client_x).round() as i32;
+        let dy = (cy - session.start_client_y).round() as i32;
+        let (x, y) = clamp_position(
+            session.origin_x.saturating_add(dx),
+            session.origin_y.saturating_add(dy),
+        );
+        drag_preview.set(Some((session.node_id, x, y)));
+    });
+    #[cfg(target_arch = "wasm32")]
+    let on_drag_end = use_callback(move |(cx, cy): (f64, f64)| {
+        let Some(session) = drag_session.peek().clone() else {
+            return;
+        };
+        let dx = (cx - session.start_client_x).round() as i32;
+        let dy = (cy - session.start_client_y).round() as i32;
+        let (final_x, final_y) = clamp_position(
+            session.origin_x.saturating_add(dx),
+            session.origin_y.saturating_add(dy),
+        );
+        drag_session.set(None);
+        drag_preview.set(None);
+        if (final_x, final_y) != (session.origin_x, session.origin_y) {
+            let mut next = graph.peek().clone();
+            if next.move_node(&session.node_id, final_x, final_y) {
+                history.write().push_undo(session.start_graph);
+                error_msg.set(None);
+                graph.set(next);
+                live_status.set(format!(
+                    "Moved node {} to ({final_x}, {final_y}).",
+                    session.node_id
+                ));
+            }
+        }
+    });
+    #[cfg(target_arch = "wasm32")]
+    let on_drag_cancel = use_callback(move |()| {
+        if drag_session.peek().is_some() {
+            drag_session.set(None);
+            drag_preview.set(None);
+            live_status.set("Cancelled node drag.".to_string());
+        }
+    });
+    #[cfg(target_arch = "wasm32")]
+    let active_drag = use_memo(move || drag_session().is_some());
+    #[cfg(target_arch = "wasm32")]
+    {
+        use_effect(move || {
+            if !active_drag() {
+                drag_listeners.set(None);
+            }
+        });
+        use_drop(move || drag_listeners.set(None));
+    }
+
     let on_node_pointer_down = use_callback(move |(node_id, ev): (String, PointerEvent)| {
         let Some((cx, cy, button)) = extract_pointer_down(&ev) else {
             return;
@@ -760,6 +823,36 @@ pub(crate) fn WorkflowEditor() -> Element {
         selected_node.set(Some(node_id.clone()));
         selected_edge.set(None);
         sync_inspector(&current, Some(&node_id), label_draft, desc_draft);
+        #[cfg(target_arch = "wasm32")]
+        if drag_listeners.peek().is_none()
+            && let Some(win) = ariadyne_ui::motion::browser::dom::window()
+        {
+            drag_listeners.set(Some(DragListeners {
+                _move: ariadyne_ui::motion::browser::dom::listen(
+                    &win,
+                    "pointermove",
+                    move |ev: web_sys::PointerEvent| {
+                        let (cx, cy) = ariadyne_ui::motion::browser::dom::position(&ev);
+                        on_drag_move.call((cx, cy));
+                    },
+                ),
+                _up: ariadyne_ui::motion::browser::dom::listen(
+                    &win,
+                    "pointerup",
+                    move |ev: web_sys::PointerEvent| {
+                        let (cx, cy) = ariadyne_ui::motion::browser::dom::position(&ev);
+                        on_drag_end.call((cx, cy));
+                    },
+                ),
+                _cancel: ariadyne_ui::motion::browser::dom::listen(
+                    &win,
+                    "pointercancel",
+                    move |_: web_sys::PointerEvent| {
+                        on_drag_cancel.call(());
+                    },
+                ),
+            }));
+        }
         drag_session.set(Some(DragSession {
             node_id,
             start_client_x: cx,
@@ -789,95 +882,6 @@ pub(crate) fn WorkflowEditor() -> Element {
         sync_inspector(&current, None, label_draft, desc_draft);
         live_status.set(format!("Selected edge {edge_id}. Press Delete to remove."));
     });
-
-    #[cfg(target_arch = "wasm32")]
-    {
-        let on_drag_move = use_callback(move |(cx, cy): (f64, f64)| {
-            let Some(session) = drag_session.peek().clone() else {
-                return;
-            };
-            let dx = (cx - session.start_client_x).round() as i32;
-            let dy = (cy - session.start_client_y).round() as i32;
-            let (x, y) = clamp_position(
-                session.origin_x.saturating_add(dx),
-                session.origin_y.saturating_add(dy),
-            );
-            drag_preview.set(Some((session.node_id, x, y)));
-        });
-
-        let on_drag_end = use_callback(move |(cx, cy): (f64, f64)| {
-            let Some(session) = drag_session.peek().clone() else {
-                return;
-            };
-            let dx = (cx - session.start_client_x).round() as i32;
-            let dy = (cy - session.start_client_y).round() as i32;
-            let (final_x, final_y) = clamp_position(
-                session.origin_x.saturating_add(dx),
-                session.origin_y.saturating_add(dy),
-            );
-            drag_session.set(None);
-            drag_preview.set(None);
-            if (final_x, final_y) != (session.origin_x, session.origin_y) {
-                let mut next = graph.peek().clone();
-                if next.move_node(&session.node_id, final_x, final_y) {
-                    history.write().push_undo(session.start_graph);
-                    error_msg.set(None);
-                    graph.set(next);
-                    live_status.set(format!(
-                        "Moved node {} to ({final_x}, {final_y}).",
-                        session.node_id
-                    ));
-                }
-            }
-        });
-
-        let on_drag_cancel = use_callback(move |()| {
-            if drag_session.peek().is_some() {
-                drag_session.set(None);
-                drag_preview.set(None);
-                live_status.set("Cancelled node drag.".to_string());
-            }
-        });
-
-        let mut listeners = use_hook(|| CopyValue::new(None::<DragListeners>));
-        let active_drag = use_memo(move || drag_session().is_some());
-        use_effect(move || {
-            if active_drag() {
-                if listeners.peek().is_none()
-                    && let Some(win) = ariadyne_ui::motion::browser::dom::window()
-                {
-                    listeners.set(Some(DragListeners {
-                        _move: ariadyne_ui::motion::browser::dom::listen(
-                            &win,
-                            "pointermove",
-                            move |ev: web_sys::PointerEvent| {
-                                let (cx, cy) = ariadyne_ui::motion::browser::dom::position(&ev);
-                                on_drag_move.call((cx, cy));
-                            },
-                        ),
-                        _up: ariadyne_ui::motion::browser::dom::listen(
-                            &win,
-                            "pointerup",
-                            move |ev: web_sys::PointerEvent| {
-                                let (cx, cy) = ariadyne_ui::motion::browser::dom::position(&ev);
-                                on_drag_end.call((cx, cy));
-                            },
-                        ),
-                        _cancel: ariadyne_ui::motion::browser::dom::listen(
-                            &win,
-                            "pointercancel",
-                            move |_: web_sys::PointerEvent| {
-                                on_drag_cancel.call(());
-                            },
-                        ),
-                    }));
-                }
-            } else {
-                listeners.set(None);
-            }
-        });
-        use_drop(move || listeners.set(None));
-    }
 
     let handle_keydown = move |event: KeyboardEvent| {
         if is_editable_target(&event) || event.is_composing() {
@@ -1016,13 +1020,11 @@ pub(crate) fn WorkflowEditor() -> Element {
                     delete_selected.call(());
                 }
             }
-            Key::Escape => {
-                if pending_port.peek().is_some() || error_msg.peek().is_some() {
-                    event.prevent_default();
-                    pending_port.set(None);
-                    error_msg.set(None);
-                    live_status.set("Cleared pending connection and error banner.".to_string());
-                }
+            Key::Escape if pending_port.peek().is_some() || error_msg.peek().is_some() => {
+                event.prevent_default();
+                pending_port.set(None);
+                error_msg.set(None);
+                live_status.set("Cleared pending connection and error banner.".to_string());
             }
             _ => {}
         }
@@ -1097,7 +1099,7 @@ pub(crate) fn WorkflowEditor() -> Element {
                         }
 
                         // Palette & toolbar controls
-                        section { class: "wf-ed-controls", aria-label: "Workflow palette and actions",
+                        section { class: "wf-ed-controls", aria_label: "Workflow palette and actions",
                             div { class: "wf-ed-control-group", role: "group", aria_label: "Add node",
                                 span { class: "wf-ed-group-label", "Palette (1–5)" }
                                 Inline { gap: Space::Xs, wrap: true,
@@ -1217,7 +1219,7 @@ pub(crate) fn WorkflowEditor() -> Element {
                                         height: "{CANVAS_HEIGHT}",
                                         view_box: "0 0 {CANVAS_WIDTH} {CANVAS_HEIGHT}",
                                         "aria-hidden": "true",
-                                        focusable: "false",
+                                        "focusable": "false",
                                         for edge in rendered_edges {
                                             path {
                                                 key: "{edge.id}",
@@ -1243,7 +1245,7 @@ pub(crate) fn WorkflowEditor() -> Element {
                                 }
                             }
 
-                            aside { class: "wf-ed-sidebar", aria-label: "Node inspector and connections",
+                            aside { class: "wf-ed-sidebar", aria_label: "Node inspector and connections",
                                 // Inspector card
                                 Card { variant: CardVariant::Cream, size: CardSize::Sm,
                                     CardHeader {
@@ -1399,7 +1401,7 @@ pub(crate) fn WorkflowEditor() -> Element {
                                         class: "wf-ed-snapshot-textarea",
                                         "data-testid": "wf-ed-snapshot-json",
                                         rows: "10",
-                                        spellcheck: "false",
+                                        "spellcheck": "false",
                                         value: snapshot_draft,
                                         oninput: move |ev: FormEvent| snapshot_draft.set(ev.value()),
                                     }

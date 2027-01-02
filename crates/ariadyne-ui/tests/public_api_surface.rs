@@ -203,3 +203,49 @@ fn webgl_exports_and_submodules_remain_accessible() {
         std::any::type_name::<svg_extrude::ExtrudedMesh>(),
     );
 }
+
+#[cfg(feature = "grid")]
+#[test]
+fn grid_exports_remain_accessible() {
+    use ariadyne_ui::ui::{
+        EditableDataGrid, GridAxisWindow, GridCellCoord, GridCellId, GridColumn, GridColumnLayout,
+        GridColumnWindow, GridCommitDecision, GridCommitFeedback, GridContextualAction,
+        GridContextualActionEvent, GridEditCommitRequest, GridPin, GridRow, GridSelectionRange,
+        GridSelectionRect, GridSort, GridSortDirection, GridViewportMetrics, apply_fill_down,
+        compute_column_layout, compute_column_window, compute_row_window, format_selection_tsv,
+        resolve_selection_rect, row_index_by_id, selected_cells_in_rect, sort_grid_rows,
+    };
+
+    let _ = (
+        EditableDataGrid as fn(_) -> dioxus::prelude::Element,
+        std::any::type_name::<GridAxisWindow>(),
+        std::any::type_name::<GridCellCoord>(),
+        std::any::type_name::<GridCellId>(),
+        std::any::type_name::<GridColumn>(),
+        std::any::type_name::<GridColumnLayout>(),
+        std::any::type_name::<GridColumnWindow>(),
+        std::any::type_name::<GridCommitDecision>(),
+        std::any::type_name::<GridCommitFeedback>(),
+        std::any::type_name::<GridContextualAction>(),
+        std::any::type_name::<GridContextualActionEvent>(),
+        std::any::type_name::<GridEditCommitRequest>(),
+        std::any::type_name::<GridPin>(),
+        std::any::type_name::<GridRow>(),
+        std::any::type_name::<GridSelectionRange>(),
+        std::any::type_name::<GridSelectionRect>(),
+        std::any::type_name::<GridSort>(),
+        std::any::type_name::<GridSortDirection>(),
+        std::any::type_name::<GridViewportMetrics>(),
+        apply_fill_down as fn(&mut [GridRow], GridSelectionRect, &GridColumnLayout) -> usize,
+        compute_column_layout as fn(&[GridColumn]) -> GridColumnLayout,
+        compute_column_window as fn(&GridColumnLayout, f64, f64, usize) -> GridColumnWindow,
+        compute_row_window as fn(usize, u32, f64, f64, usize) -> GridAxisWindow,
+        format_selection_tsv as fn(GridSelectionRect, &[GridRow], &GridColumnLayout) -> String,
+        resolve_selection_rect
+            as fn(&GridSelectionRange, &[GridRow], &GridColumnLayout) -> Option<GridSelectionRect>,
+        row_index_by_id as fn(&[GridRow], &str) -> Option<usize>,
+        selected_cells_in_rect
+            as fn(GridSelectionRect, &[GridRow], &GridColumnLayout) -> Vec<GridCellId>,
+        sort_grid_rows as fn(&[GridRow], &[GridColumn], Option<&GridSort>) -> Vec<GridRow>,
+    );
+}

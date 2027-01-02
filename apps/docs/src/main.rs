@@ -12,6 +12,7 @@ mod route;
 mod search;
 mod shell;
 mod theme;
+mod workflow_editor;
 mod workflows;
 
 #[cfg(test)]

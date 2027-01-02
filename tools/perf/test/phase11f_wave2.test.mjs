@@ -82,9 +82,9 @@ async function waitRafs(page, count = 2) {
 
 async function readGridViewportMetrics(page) {
   return page.evaluate(() => {
-    const vp = document.querySelector('[data-slot="editable-grid-viewport"]');
+    const vp = document.querySelector('[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-viewport"]');
     if (!vp) return null;
-    const domCellCount = document.querySelectorAll('[data-slot="editable-grid-cell"]').length;
+    const domCellCount = document.querySelectorAll('[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-cell"]').length;
     return {
       role: vp.getAttribute("role"),
       ariaRowCount: Number.parseInt(vp.getAttribute("aria-rowcount") ?? "0", 10),
@@ -109,25 +109,25 @@ async function readGridViewportMetrics(page) {
 async function getUncoveredVisibleCells(page, { onlyEditable = false, preferColId = null } = {}) {
   return page.evaluate(
     ({ editableOnly, colIdPref }) => {
-      const vp = document.querySelector('[data-slot="editable-grid-viewport"]');
+      const vp = document.querySelector('[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-viewport"]');
       if (!vp) return [];
       const vpRect = vp.getBoundingClientRect();
-      const header = document.querySelector('[data-slot="editable-grid-header"]');
+      const header = document.querySelector('[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-header"]');
       const headerBottom = header ? header.getBoundingClientRect().bottom : vpRect.top;
       const pinnedLeftRight = Math.max(
         vpRect.left,
-        ...[...document.querySelectorAll('[data-slot="editable-grid-head"][data-pinned="left"]')].map(
+        ...[...document.querySelectorAll('[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-head"][data-pinned="left"]')].map(
           (el) => el.getBoundingClientRect().right,
         ),
       );
       const pinnedRightLeft = Math.min(
         vpRect.right,
-        ...[...document.querySelectorAll('[data-slot="editable-grid-head"][data-pinned="right"]')].map(
+        ...[...document.querySelectorAll('[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-head"][data-pinned="right"]')].map(
           (el) => el.getBoundingClientRect().left,
         ),
       );
 
-      const cells = [...document.querySelectorAll('[data-slot="editable-grid-cell"]')];
+      const cells = [...document.querySelectorAll('[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-cell"]')];
       const out = [];
       for (const el of cells) {
         const pinned = el.getAttribute("data-pinned") ?? "none";
@@ -291,7 +291,7 @@ describe("Phase 11F Wave 2 — Editable Data Grid & Visual Workflow Editor", () 
       "grid-desktop",
       errors,
       [
-        '[data-testid="editable-grid-showcase"]',
+        '[data-example-role="interactive"] [data-testid="editable-grid-showcase"]',
         '[data-slot="editable-grid-viewport"]',
         '[data-slot="editable-grid-cell"]',
       ],
@@ -324,20 +324,20 @@ describe("Phase 11F Wave 2 — Editable Data Grid & Visual Workflow Editor", () 
         initial.renderedCells,
         `DOM cell count (${initial.domCellCount}) must match data-rendered-cells (${initial.renderedCells})`,
       );
-      await page.locator('[data-testid="grid-metrics-hud"]').waitFor({ state: "visible" });
-      await page.locator('[data-slot="editable-grid-context-bar"]').waitFor({ state: "visible" });
+      await page.locator('[data-example-role="interactive"] [data-testid="grid-metrics-hud"]').waitFor({ state: "visible" });
+      await page.locator('[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-context-bar"]').waitFor({ state: "visible" });
 
       // 2. Keyboard navigation latency across 4 Arrow moves.
       const visibleCells = await getUncoveredVisibleCells(page);
       assert.ok(visibleCells.length >= 4, "expected at least 4 uncovered visible grid cells");
       const anchor = visibleCells[0];
       const anchorLoc = page.locator(
-        `[data-slot="editable-grid-cell"]${attrSelector("data-row-id", anchor.rowId)}${attrSelector("data-col-id", anchor.colId)}`,
+        `[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-cell"]${attrSelector("data-row-id", anchor.rowId)}${attrSelector("data-col-id", anchor.colId)}`,
       );
       await anchorLoc.click();
       await page.waitForFunction(
         ({ r, c }) => {
-          const vp = document.querySelector('[data-slot="editable-grid-viewport"]');
+          const vp = document.querySelector('[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-viewport"]');
           return (
             vp?.getAttribute("data-focus-row-id") === r &&
             vp?.getAttribute("data-focus-col-id") === c
@@ -353,7 +353,7 @@ describe("Phase 11F Wave 2 — Editable Data Grid & Visual Workflow Editor", () 
         await page.keyboard.press(key);
         await page.waitForFunction(
           ({ r, c }) => {
-            const vp = document.querySelector('[data-slot="editable-grid-viewport"]');
+            const vp = document.querySelector('[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-viewport"]');
             if (!vp) return false;
             return (
               vp.getAttribute("data-focus-row-id") !== r ||
@@ -371,7 +371,7 @@ describe("Phase 11F Wave 2 — Editable Data Grid & Visual Workflow Editor", () 
       await anchorLoc.click();
       await page.waitForFunction(
         ({ r, c }) => {
-          const vp = document.querySelector('[data-slot="editable-grid-viewport"]');
+          const vp = document.querySelector('[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-viewport"]');
           return (
             vp?.getAttribute("data-focus-row-id") === r &&
             vp?.getAttribute("data-focus-col-id") === c &&
@@ -386,7 +386,7 @@ describe("Phase 11F Wave 2 — Editable Data Grid & Visual Workflow Editor", () 
         await page.keyboard.press(chord);
         await page.waitForFunction(
           ({ r, c }) => {
-            const vp = document.querySelector('[data-slot="editable-grid-viewport"]');
+            const vp = document.querySelector('[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-viewport"]');
             return (
               vp?.getAttribute("data-focus-row-id") !== r ||
               vp?.getAttribute("data-focus-col-id") !== c
@@ -402,21 +402,21 @@ describe("Phase 11F Wave 2 — Editable Data Grid & Visual Workflow Editor", () 
         shiftSel.selectionCount > 1,
         `expected Shift+Arrows selection > 1, got ${shiftSel.selectionCount}`,
       );
-      await page.locator('[data-slot="editable-grid-selection-summary"]').waitFor({ state: "visible" });
+      await page.locator('[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-selection-summary"]').waitFor({ state: "visible" });
 
       // Reset to single cell and exercise extend toggle without Shift.
       await anchorLoc.click();
       await page.waitForFunction(() => {
-        const vp = document.querySelector('[data-slot="editable-grid-viewport"]');
+        const vp = document.querySelector('[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-viewport"]');
         return vp?.getAttribute("data-selection-count") === "1";
       });
-      const extendToggle = page.locator('[data-slot="editable-grid-extend-toggle"]');
+      const extendToggle = page.locator('[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-extend-toggle"]');
       assert.equal(await extendToggle.getAttribute("aria-pressed"), "false");
       await extendToggle.click();
       await page.waitForFunction(
         () =>
           document
-            .querySelector('[data-slot="editable-grid-extend-toggle"]')
+            .querySelector('[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-extend-toggle"]')
             ?.getAttribute("aria-pressed") === "true",
       );
 
@@ -425,7 +425,7 @@ describe("Phase 11F Wave 2 — Editable Data Grid & Visual Workflow Editor", () 
         await page.keyboard.press(key);
         await page.waitForFunction(
           ({ r, c }) => {
-            const vp = document.querySelector('[data-slot="editable-grid-viewport"]');
+            const vp = document.querySelector('[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-viewport"]');
             return (
               vp?.getAttribute("data-focus-row-id") !== r ||
               vp?.getAttribute("data-focus-col-id") !== c
@@ -446,18 +446,18 @@ describe("Phase 11F Wave 2 — Editable Data Grid & Visual Workflow Editor", () 
       await page.waitForFunction(
         () =>
           document
-            .querySelector('[data-slot="editable-grid-extend-toggle"]')
+            .querySelector('[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-extend-toggle"]')
             ?.getAttribute("aria-pressed") === "false",
       );
 
-      const lastActionEl = page.locator('[data-testid="grid-last-action"]');
+      const lastActionEl = page.locator('[data-example-role="interactive"] [data-testid="grid-last-action"]');
       const lastActionBefore = (await lastActionEl.textContent())?.trim() ?? "";
-      const actionBtn = page.locator('[data-slot="editable-grid-action"]').first();
+      const actionBtn = page.locator('[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-action"]').first();
       await actionBtn.waitFor({ state: "visible" });
       await actionBtn.click();
       await page.waitForFunction(
         (prev) => {
-          const text = document.querySelector('[data-testid="grid-last-action"]')?.textContent?.trim() ?? "";
+          const text = document.querySelector('[data-example-role="interactive"] [data-testid="grid-last-action"]')?.textContent?.trim() ?? "";
           return text.length > 0 && text !== prev;
         },
         lastActionBefore,
@@ -479,11 +479,11 @@ describe("Phase 11F Wave 2 — Editable Data Grid & Visual Workflow Editor", () 
 
       await page
         .locator(
-          `[data-slot="editable-grid-cell"]${attrSelector("data-row-id", dragStart.rowId)}${attrSelector("data-col-id", dragStart.colId)}`,
+          `[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-cell"]${attrSelector("data-row-id", dragStart.rowId)}${attrSelector("data-col-id", dragStart.colId)}`,
         )
         .click();
       await page.waitForFunction(() => {
-        const vp = document.querySelector('[data-slot="editable-grid-viewport"]');
+        const vp = document.querySelector('[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-viewport"]');
         return vp?.getAttribute("data-selection-count") === "1";
       });
       await page.mouse.move(dragStart.x, dragStart.y);
@@ -491,7 +491,7 @@ describe("Phase 11F Wave 2 — Editable Data Grid & Visual Workflow Editor", () 
       await page.mouse.move(dragEnd.x, dragEnd.y, { steps: 6 });
       await page.mouse.up();
       await page.waitForFunction(() => {
-        const vp = document.querySelector('[data-slot="editable-grid-viewport"]');
+        const vp = document.querySelector('[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-viewport"]');
         return Number.parseInt(vp?.getAttribute("data-selection-count") ?? "0", 10) > 1;
       });
       const dragSel = await readGridViewportMetrics(page);
@@ -504,7 +504,7 @@ describe("Phase 11F Wave 2 — Editable Data Grid & Visual Workflow Editor", () 
       });
       let targetCell = qtyCells.find((c) => c.colId === "qty");
       if (!targetCell) {
-        const qtyHeader = page.locator('[data-slot="editable-grid-head"][data-col-id="qty"]');
+        const qtyHeader = page.locator('[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-head"][data-col-id="qty"]');
         if ((await qtyHeader.count()) > 0) {
           await qtyHeader.scrollIntoViewIfNeeded();
           await waitRafs(page, 2);
@@ -518,7 +518,7 @@ describe("Phase 11F Wave 2 — Editable Data Grid & Visual Workflow Editor", () 
       if (!targetCell) {
         // Fallback to any matching editable numeric-looking cell if qty is named differently.
         const anyQty = await page.evaluate(() => {
-          const el = [...document.querySelectorAll('[data-slot="editable-grid-cell"][aria-readonly="false"]')].find(
+          const el = [...document.querySelectorAll('[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-cell"][aria-readonly="false"]')].find(
             (c) => /qty|quantity|shares|units/i.test(c.getAttribute("data-col-id") ?? ""),
           );
           if (!el) return null;
@@ -535,14 +535,14 @@ describe("Phase 11F Wave 2 — Editable Data Grid & Visual Workflow Editor", () 
       const editedRowId = targetCell.rowId;
       const editedColId = targetCell.colId;
       const editCellLoc = page.locator(
-        `[data-slot="editable-grid-cell"]${attrSelector("data-row-id", editedRowId)}${attrSelector("data-col-id", editedColId)}`,
+        `[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-cell"]${attrSelector("data-row-id", editedRowId)}${attrSelector("data-col-id", editedColId)}`,
       );
       await editCellLoc.scrollIntoViewIfNeeded();
       await waitRafs(page, 2);
       await editCellLoc.click();
       await page.waitForFunction(
         ({ r, c }) => {
-          const vp = document.querySelector('[data-slot="editable-grid-viewport"]');
+          const vp = document.querySelector('[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-viewport"]');
           return (
             vp?.getAttribute("data-focus-row-id") === r &&
             vp?.getAttribute("data-focus-col-id") === c
@@ -551,8 +551,8 @@ describe("Phase 11F Wave 2 — Editable Data Grid & Visual Workflow Editor", () 
         { r: editedRowId, c: editedColId },
       );
       const originalValue = (await editCellLoc.textContent())?.trim() ?? "";
-      const editorLoc = page.locator('input[data-slot="editable-grid-editor"]');
-      const errorLoc = page.locator('[data-slot="editable-grid-error"][role="alert"]');
+      const editorLoc = page.locator('[data-example-role="interactive"] [data-testid="editable-grid-showcase"] input[data-slot="editable-grid-editor"]');
+      const errorLoc = page.locator('[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-error"][role="alert"]');
 
       // 5a. Open via F2, type temporary text, cancel via Escape.
       await page.keyboard.press("F2");
@@ -587,7 +587,7 @@ describe("Phase 11F Wave 2 — Editable Data Grid & Visual Workflow Editor", () 
       await page.waitForFunction(
         ({ r, c, expected }) => {
           const cell = document.querySelector(
-            `[data-slot="editable-grid-cell"][data-row-id="${CSS.escape(r)}"][data-col-id="${CSS.escape(c)}"]`,
+            `[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-cell"][data-row-id="${CSS.escape(r)}"][data-col-id="${CSS.escape(c)}"]`,
           );
           return cell?.textContent?.trim() === expected;
         },
@@ -595,7 +595,7 @@ describe("Phase 11F Wave 2 — Editable Data Grid & Visual Workflow Editor", () 
       );
       const editCommitLatencyMs = roundMs(performance.now() - tCommit0);
       assert.equal((await editCellLoc.textContent())?.trim(), "777");
-      const lastCommitText = (await page.locator('[data-testid="grid-last-commit"]').textContent())?.trim() ?? "";
+      const lastCommitText = (await page.locator('[data-example-role="interactive"] [data-testid="grid-last-commit"]').textContent())?.trim() ?? "";
       assert.ok(
         lastCommitText.length > 0 &&
           (lastCommitText.includes(editedRowId) || lastCommitText.includes("777")),
@@ -604,7 +604,7 @@ describe("Phase 11F Wave 2 — Editable Data Grid & Visual Workflow Editor", () 
 
       // 6. Sort while preserving edited row focus against stable data-row-id.
       const sortBtnInfo = await page.evaluate((avoidCol) => {
-        const btns = [...document.querySelectorAll('[data-slot="editable-grid-sort-btn"]')];
+        const btns = [...document.querySelectorAll('[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-sort-btn"]')];
         const chosen =
           btns.find((b) => b.getAttribute("data-col-id") !== avoidCol) ?? btns[0] ?? null;
         if (!chosen) return null;
@@ -614,12 +614,12 @@ describe("Phase 11F Wave 2 — Editable Data Grid & Visual Workflow Editor", () 
       }, editedColId);
       assert.ok(sortBtnInfo, "expected at least one sortable column button");
       await page
-        .locator(`[data-slot="editable-grid-sort-btn"]${attrSelector("data-col-id", sortBtnInfo.colId)}`)
+        .locator(`[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-sort-btn"]${attrSelector("data-col-id", sortBtnInfo.colId)}`)
         .click();
       await page.waitForFunction(
         ({ colId, before }) => {
           const head = document.querySelector(
-            `[data-slot="editable-grid-head"][data-col-id="${CSS.escape(colId)}"]`,
+            `[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-head"][data-col-id="${CSS.escape(colId)}"]`,
           );
           const now = head?.getAttribute("aria-sort") ?? "none";
           return now !== before;
@@ -636,9 +636,9 @@ describe("Phase 11F Wave 2 — Editable Data Grid & Visual Workflow Editor", () 
       assert.ok(afterSort.selectionCount >= 1);
 
       // 7. Scroll edited row out of viewport and jump back to confirm value persistence.
-      await page.locator('[data-testid="grid-scroll-mid"]').click();
+      await page.locator('[data-example-role="interactive"] [data-testid="grid-scroll-mid"]').click();
       await page.waitForFunction(() => {
-        const vp = document.querySelector('[data-slot="editable-grid-viewport"]');
+        const vp = document.querySelector('[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-viewport"]');
         return vp && vp.scrollTop > 100;
       });
       await waitRafs(page, 2);
@@ -648,31 +648,31 @@ describe("Phase 11F Wave 2 — Editable Data Grid & Visual Workflow Editor", () 
       const editedRowVirtualizedOut = await page.evaluate(
         (r) =>
           document.querySelector(
-            `[data-slot="editable-grid-row"][data-row-id="${CSS.escape(r)}"]`,
+            `[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-row"][data-row-id="${CSS.escape(r)}"]`,
           ) == null,
         editedRowId,
       );
 
-      await page.locator('[data-testid="grid-jump-focus"]').click();
+      await page.locator('[data-example-role="interactive"] [data-testid="grid-jump-focus"]').click();
       await page.waitForFunction(
         ({ r, c }) => {
           const cell = document.querySelector(
-            `[data-slot="editable-grid-cell"][data-row-id="${CSS.escape(r)}"][data-col-id="${CSS.escape(c)}"]`,
+            `[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-cell"][data-row-id="${CSS.escape(r)}"][data-col-id="${CSS.escape(c)}"]`,
           );
           return cell?.textContent?.trim() === "777";
         },
         { r: editedRowId, c: editedColId },
       );
 
-      await page.locator('[data-testid="grid-scroll-top"]').click();
+      await page.locator('[data-example-role="interactive"] [data-testid="grid-scroll-top"]').click();
       await page.waitForFunction(() => {
-        const vp = document.querySelector('[data-slot="editable-grid-viewport"]');
+        const vp = document.querySelector('[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-viewport"]');
         return vp && vp.scrollTop <= 5;
       });
 
       // 8. Pinned left/right column alignment across horizontal scroll.
       await page.evaluate(() => {
-        const vp = document.querySelector('[data-slot="editable-grid-viewport"]');
+        const vp = document.querySelector('[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-viewport"]');
         if (vp) vp.scrollLeft = 0;
       });
       await waitRafs(page, 2);
@@ -680,7 +680,7 @@ describe("Phase 11F Wave 2 — Editable Data Grid & Visual Workflow Editor", () 
       const pinnedPair = await page.evaluate(() => {
         const pickCol = (side) => {
           const heads = [
-            ...document.querySelectorAll(`[data-slot="editable-grid-head"][data-pinned="${side}"]`),
+            ...document.querySelectorAll(`[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-head"][data-pinned="${side}"]`),
           ];
           const preferred =
             heads.find((h) => h.getAttribute("data-pin-edge") === side) ??
@@ -688,7 +688,7 @@ describe("Phase 11F Wave 2 — Editable Data Grid & Visual Workflow Editor", () 
           if (!preferred) return null;
           const colId = preferred.getAttribute("data-col-id");
           const cell = document.querySelector(
-            `[data-slot="editable-grid-cell"][data-pinned="${side}"][data-col-id="${CSS.escape(colId)}"]`,
+            `[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-cell"][data-pinned="${side}"][data-col-id="${CSS.escape(colId)}"]`,
           );
           return cell ? colId : null;
         };
@@ -699,18 +699,18 @@ describe("Phase 11F Wave 2 — Editable Data Grid & Visual Workflow Editor", () 
 
       const measurePinned = () =>
         page.evaluate(({ leftColId, rightColId }) => {
-          const vp = document.querySelector('[data-slot="editable-grid-viewport"]');
+          const vp = document.querySelector('[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-viewport"]');
           const lHead = document.querySelector(
-            `[data-slot="editable-grid-head"][data-col-id="${CSS.escape(leftColId)}"]`,
+            `[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-head"][data-col-id="${CSS.escape(leftColId)}"]`,
           );
           const lCell = document.querySelector(
-            `[data-slot="editable-grid-cell"][data-col-id="${CSS.escape(leftColId)}"]`,
+            `[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-cell"][data-col-id="${CSS.escape(leftColId)}"]`,
           );
           const rHead = document.querySelector(
-            `[data-slot="editable-grid-head"][data-col-id="${CSS.escape(rightColId)}"]`,
+            `[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-head"][data-col-id="${CSS.escape(rightColId)}"]`,
           );
           const rCell = document.querySelector(
-            `[data-slot="editable-grid-cell"][data-col-id="${CSS.escape(rightColId)}"]`,
+            `[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-cell"][data-col-id="${CSS.escape(rightColId)}"]`,
           );
           return {
             scrollLeft: vp?.scrollLeft ?? 0,
@@ -718,13 +718,13 @@ describe("Phase 11F Wave 2 — Editable Data Grid & Visual Workflow Editor", () 
             cellLeft: lCell?.getBoundingClientRect().left ?? NaN,
             headRight: rHead?.getBoundingClientRect().right ?? NaN,
             cellRight: rCell?.getBoundingClientRect().right ?? NaN,
-            domCellCount: document.querySelectorAll('[data-slot="editable-grid-cell"]').length,
+            domCellCount: document.querySelectorAll('[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-cell"]').length,
           };
         }, pinnedPair);
 
       const pinBefore = await measurePinned();
       await page.evaluate(() => {
-        const vp = document.querySelector('[data-slot="editable-grid-viewport"]');
+        const vp = document.querySelector('[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-viewport"]');
         if (vp) vp.scrollLeft = 400;
       });
       await waitRafs(page, 3);
@@ -799,7 +799,7 @@ describe("Phase 11F Wave 2 — Editable Data Grid & Visual Workflow Editor", () 
       "grid-mobile",
       errors,
       [
-        '[data-testid="editable-grid-showcase"]',
+        '[data-example-role="interactive"] [data-testid="editable-grid-showcase"]',
         '[data-slot="editable-grid-viewport"]',
         '[data-slot="editable-grid-cell"]',
       ],
@@ -824,18 +824,18 @@ describe("Phase 11F Wave 2 — Editable Data Grid & Visual Workflow Editor", () 
         `mobile editable-grid overflowed: scrollWidth=${overflow.scrollWidth} innerWidth=${overflow.innerWidth}`,
       );
 
-      const cell = page.locator('[data-slot="editable-grid-cell"]').first();
+      const cell = page.locator('[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-cell"]').first();
       await cell.tap();
       await page.waitForFunction(() => {
-        const vp = document.querySelector('[data-slot="editable-grid-viewport"]');
+        const vp = document.querySelector('[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-viewport"]');
         return Boolean(vp?.getAttribute("data-focus-row-id"));
       });
-      const extendToggle = page.locator('[data-slot="editable-grid-extend-toggle"]');
+      const extendToggle = page.locator('[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-extend-toggle"]');
       await extendToggle.tap();
       await page.waitForFunction(
         () =>
           document
-            .querySelector('[data-slot="editable-grid-extend-toggle"]')
+            .querySelector('[data-example-role="interactive"] [data-testid="editable-grid-showcase"] [data-slot="editable-grid-extend-toggle"]')
             ?.getAttribute("aria-pressed") === "true",
       );
 
@@ -947,6 +947,8 @@ describe("Phase 11F Wave 2 — Editable Data Grid & Visual Workflow Editor", () 
       assert.notEqual(xAfterKeys, x0, "ArrowRight did not move node data-x");
       assert.notEqual(yAfterKeys, y0, "Shift+ArrowDown did not move node data-y");
 
+      await page.locator(`[data-testid="wf-ed-node-${moveNode.id}"] .wf-ed-node-header`).scrollIntoViewIfNeeded();
+      await waitRafs(page, 2);
       const dragPt = await findSafeNodeDragPoint(page, moveNode.id);
       assert.ok(dragPt, `could not compute safe drag point for node ${moveNode.id}`);
       await page.mouse.move(dragPt.x, dragPt.y);
@@ -1071,9 +1073,7 @@ describe("Phase 11F Wave 2 — Editable Data Grid & Visual Workflow Editor", () 
       assert.ok(incidentEdgeIds.length >= 1, "expected connected node to have >= 1 incident edge");
 
       const beforeDelete = await readWfMetrics(page);
-      const selectPt = await findSafeNodeDragPoint(page, targetNodeId);
-      assert.ok(selectPt, `could not compute click point for node ${targetNodeId}`);
-      await page.mouse.click(selectPt.x, selectPt.y);
+      await page.locator(`[data-testid="wf-ed-node-${targetNodeId}"] .wf-ed-node-select`).click();
       await page.waitForFunction(
         (id) =>
           document

@@ -8,6 +8,7 @@ use crate::{
     recipes::Recipes,
     search::DocsSearch,
     shell::DocsLayout,
+    workflow_editor::WorkflowEditor,
     workflows::Workflows,
 };
 use ariadyne_ui::Slot;
@@ -40,6 +41,11 @@ pub(crate) enum Route {
     #[route("/workflows")]
     #[redirect("/workflows/", || Route::Workflows {})]
     Workflows {},
+
+    /// Local data-only visual workflow editor prototype.
+    #[route("/workflow-editor")]
+    #[redirect("/workflow-editor/", || Route::WorkflowEditor {})]
+    WorkflowEditor {},
 
     /// Curated docs-only responsive block recipes built with layout primitives.
     #[route("/recipes")]

@@ -15,6 +15,8 @@ pub use crate::theme::{
 pub use ariadyne_charts::ui::*;
 #[cfg(feature = "effects")]
 pub use ariadyne_effects::ui::*;
+#[cfg(feature = "grid")]
+pub use ariadyne_grid::ui::*;
 #[cfg(feature = "organisms")]
 pub use ariadyne_organisms::ui::*;
 #[cfg(feature = "overlays")]

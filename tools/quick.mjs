@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 const repo = fileURLToPath(new URL("../", import.meta.url));
 const crate = path.join(repo, "crates/ariadyne-ui");
 const read = (name) => readFileSync(path.join(crate, name), "utf8");
-const tiers = ["primitives", "organisms", "core", "overlays", "charts", "effects", "webgl"];
+const tiers = ["primitives", "organisms", "core", "overlays", "charts", "effects", "webgl", "grid"];
 const usage = "node tools/quick.mjs [--no-wasm] <component-or-module> [filter ...] [-- --nocapture] | --list";
 const started = performance.now();
 

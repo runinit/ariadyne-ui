@@ -1406,3 +1406,64 @@ fn phase_11f_wave1_snippets_compile_and_render() {
         ],
     );
 }
+
+#[cfg(feature = "grid")]
+#[test]
+fn editable_grid_snippet_compiles_and_renders() {
+    use ariadyne_ui::ui::{
+        EditableDataGrid, GridColumn, GridCommitDecision, GridContextualAction,
+        GridEditCommitRequest, GridPin, GridRow,
+    };
+    use std::collections::BTreeMap;
+
+    let html = common::render(|| {
+        let columns = use_signal(|| {
+            vec![
+                GridColumn::new("sku", "SKU")
+                    .width_px(112)
+                    .pin(GridPin::Left)
+                    .sortable(true),
+                GridColumn::new("qty", "Qty")
+                    .width_px(96)
+                    .numeric(true)
+                    .editable(true),
+                GridColumn::new("total", "Total")
+                    .width_px(120)
+                    .pin(GridPin::Right)
+                    .numeric(true),
+            ]
+        });
+        let rows = use_signal(|| {
+            vec![GridRow::new(
+                "row-0",
+                BTreeMap::from([
+                    ("sku".into(), "SKU-0".into()),
+                    ("qty".into(), "10".into()),
+                    ("total".into(), "100".into()),
+                ]),
+            )]
+        });
+        let actions = vec![GridContextualAction::new("copy-tsv", "Copy TSV")];
+        let on_commit = use_callback(move |_req: GridEditCommitRequest| GridCommitDecision::Accept);
+        rsx! {
+            EditableDataGrid {
+                columns,
+                rows,
+                contextual_actions: actions,
+                on_commit,
+                aria_label: "Inventory ledger",
+            }
+        }
+    });
+    assert_has(
+        &html,
+        &[
+            r#"data-slot="editable-grid""#,
+            r#"data-slot="editable-grid-viewport""#,
+            r#"role="grid""#,
+            r#"data-pinned="left""#,
+            r#"data-pinned="right""#,
+            "SKU-0",
+        ],
+    );
+}

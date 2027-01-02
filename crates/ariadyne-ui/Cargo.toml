@@ -22,6 +22,7 @@ overlays = ["primitives", "dep:ariadyne-overlays"]
 charts = ["primitives", "overlays", "dep:ariadyne-charts"]
 effects = ["primitives", "dep:ariadyne-effects"]
 webgl = ["primitives", "overlays", "effects", "dep:ariadyne-webgl"]
+grid = ["primitives", "dep:ariadyne-grid"]
 full = ["core", "overlays", "charts", "effects", "webgl"]
 embedded-styles = []
 morph-metrics = ["ariadyne-foundation/morph-metrics"]
@@ -33,6 +34,7 @@ ariadyne-organisms = { workspace = true, optional = true }
 ariadyne-overlays = { workspace = true, optional = true }
 ariadyne-effects = { workspace = true, optional = true }
 ariadyne-charts = { workspace = true, optional = true }
+ariadyne-grid = { workspace = true, optional = true }
 ariadyne-webgl = { workspace = true, optional = true }
 dioxus = { workspace = true, features = ["lib"] }
 js-sys.workspace = true
@@ -161,3 +163,7 @@ required-features = ["effects"]
 [[test]]
 name = "tier_webgl"
 required-features = ["webgl"]
+
+[[test]]
+name = "tier_grid"
+required-features = ["grid"]

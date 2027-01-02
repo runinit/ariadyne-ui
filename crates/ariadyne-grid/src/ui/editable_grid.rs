@@ -416,12 +416,13 @@ pub fn EditableDataGrid(
 
     let queue_focus = use_callback(move |cell: GridCellId| {
         pending_focus_cell.set(Some(cell));
-        pending_focus_nonce.set(pending_focus_nonce.peek().wrapping_add(1));
+        let next = pending_focus_nonce.peek().wrapping_add(1);
+        pending_focus_nonce.set(next);
     });
 
     use_effect(move || {
         let _nonce = pending_focus_nonce();
-        let Some(target_cell) = pending_focus_cell() else {
+        let Some(target_cell) = pending_focus_cell.peek().clone() else {
             return;
         };
         pending_focus_cell.set(None);
@@ -476,11 +477,9 @@ pub fn EditableDataGrid(
             is_dragging.set(false);
         }
     });
-    use_effect(move || {
-        drag_up_listener.set(None);
-        drag_cancel_listener.set(None);
+    let attach_drag_listeners = use_callback(move |()| {
         #[cfg(target_arch = "wasm32")]
-        if is_dragging()
+        if drag_up_listener.peek().is_none()
             && let Some(win) = dom::window()
         {
             drag_up_listener.set(Some(dom::listen(
@@ -494,8 +493,14 @@ pub fn EditableDataGrid(
                 move |_: web_sys::Event| finish_drag.call(()),
             )));
         }
+    });
+    use_effect(move || {
+        if !is_dragging() {
+            drag_up_listener.set(None);
+            drag_cancel_listener.set(None);
+        }
         #[cfg(not(target_arch = "wasm32"))]
-        let _ = finish_drag;
+        let _ = (finish_drag, attach_drag_listeners);
     });
     use_drop(move || {
         let _ = drag_up_listener.try_write().map(|mut slot| *slot = None);
@@ -538,14 +543,12 @@ pub fn EditableDataGrid(
         } else {
             let body_h = (f64::from(c.viewport_height_px) - f64::from(c.header_height_px))
                 .max(f64::from(c.row_height_px));
-            let next_top = scroll_top_for_row(row_idx, c.row_height_px, *scroll_top.peek(), body_h);
+            let cur_top = *scroll_top.peek();
+            let next_top = scroll_top_for_row(row_idx, c.row_height_px, cur_top, body_h);
             scroll_top.set(next_top);
-            if let Some(next_left) = scroll_left_for_column(
-                &lay_ref,
-                col_idx,
-                *scroll_left.peek(),
-                *measured_width.peek(),
-            ) {
+            let cur_left = *scroll_left.peek();
+            let cur_w = *measured_width.peek();
+            if let Some(next_left) = scroll_left_for_column(&lay_ref, col_idx, cur_left, cur_w) {
                 scroll_left.set(next_left);
             }
         }
@@ -1021,6 +1024,11 @@ pub fn EditableDataGrid(
                         onclick: move |_| {
                             let next = !*extend_mode.peek();
                             extend_mode.set(next);
+                            if next
+                                && let Some(cell) = focused_cell.peek().clone()
+                            {
+                                queue_focus.call(cell);
+                            }
                         },
                         "Extend selection"
                     }
@@ -1280,10 +1288,19 @@ pub fn EditableDataGrid(
                                                             let extend = pe.shift_key() || *extend_mode.peek();
                                                             let cell = GridCellId::new(row_down.clone(), col_down.clone());
                                                             select_cell.call((cell, extend));
+                                                            attach_drag_listeners.call(());
                                                             is_dragging.set(true);
                                                         },
-                                                        onpointerenter: move |_| {
+                                                        onpointerenter: move |event: PointerEvent| {
                                                             if *is_dragging.peek() && active_edit.peek().is_none() {
+                                                                let data = event.data();
+                                                                let Some(pe) = data.downcast::<web_sys::PointerEvent>() else {
+                                                                    return;
+                                                                };
+                                                                if (pe.buttons() & 1) == 0 {
+                                                                    finish_drag.call(());
+                                                                    return;
+                                                                }
                                                                 let cell = GridCellId::new(row_enter.clone(), col_enter.clone());
                                                                 extend_to_cell.call(cell);
                                                             }

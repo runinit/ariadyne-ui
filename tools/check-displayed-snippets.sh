@@ -40,7 +40,7 @@ if [[ ! -d "$src" ]] || ! diff -qr "$scratch" "$src" >/dev/null; then
   mv "$scratch" "$src"
 fi
 displayed=(cargo check --locked --manifest-path "$workspace/Cargo.toml" -p docs-embed --lib
-  --target wasm32-unknown-unknown --target-dir "${CARGO_TARGET_DIR:-target}/wasm-check")
+  --features ariadyne-ui/grid --target wasm32-unknown-unknown --target-dir "${CARGO_TARGET_DIR:-target}/wasm-check")
 if ! "$tiers"; then
   "${displayed[@]}"
   exit
@@ -48,7 +48,7 @@ fi
 
 check_tiers() {
   local tier
-  for tier in primitives core overlays charts; do
+  for tier in primitives core overlays charts grid; do
     echo "=== doc_snippets ($tier) ==="
     cargo test -p ariadyne-ui --test doc_snippets --no-default-features --features "$tier" --locked || return
   done

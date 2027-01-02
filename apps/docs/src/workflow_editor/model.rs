@@ -525,6 +525,7 @@ impl WorkflowGraph {
     }
 
     /// Returns an edge reference by ID.
+    #[cfg_attr(not(test), allow(dead_code))]
     #[must_use]
     pub(crate) fn edge(&self, id: &str) -> Option<&WorkflowEdge> {
         self.edges.iter().find(|edge| edge.id == id)
@@ -755,6 +756,7 @@ impl WorkflowGraph {
 
     /// Restores a previously deleted node and its incident edges preserving exact IDs, labels,
     /// coordinates, and advancing sequence counters past any restored numeric suffixes.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn restore_node_atomic(&mut self, node: WorkflowNode, edges: Vec<WorkflowEdge>) {
         if let Some(seq) = numeric_suffix(&node.id, "node-") {
             self.next_node_seq = self.next_node_seq.max(seq.saturating_add(1));

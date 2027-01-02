@@ -140,29 +140,29 @@ pub fn InventoryGrid() -> Element {{
 fn demo_columns() -> Vec<GridColumn> {
     vec![
         GridColumn::new("sku", "SKU")
-            .width_px(112)
+            .width_px(92)
             .pin(GridPin::Left)
             .sortable(true),
         GridColumn::new("name", "Item")
-            .width_px(180)
+            .width_px(136)
             .pin(GridPin::Left)
             .editable(true)
             .sortable(true),
         GridColumn::new("category", "Category")
-            .width_px(128)
+            .width_px(112)
             .editable(true)
             .sortable(true),
         GridColumn::new("warehouse", "Warehouse")
-            .width_px(120)
+            .width_px(104)
             .editable(true)
             .sortable(true),
         GridColumn::new("qty", "Qty")
-            .width_px(96)
+            .width_px(84)
             .numeric(true)
             .editable(true)
             .sortable(true),
         GridColumn::new("unit_price", "Unit Price")
-            .width_px(116)
+            .width_px(104)
             .numeric(true)
             .editable(true)
             .sortable(true),
@@ -202,13 +202,12 @@ fn demo_columns() -> Vec<GridColumn> {
             .sortable(true)
             .placeholder("Add note"),
         GridColumn::new("total", "Total")
-            .width_px(124)
+            .width_px(104)
             .pin(GridPin::Right)
             .numeric(true)
             .sortable(true),
         GridColumn::new("owner", "Owner")
             .width_px(124)
-            .pin(GridPin::Right)
             .editable(true)
             .sortable(true),
     ]

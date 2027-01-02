@@ -70,6 +70,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "ariadyne-grid"
+version = "0.1.0"
+dependencies = [
+ "ariadyne-foundation",
+ "ariadyne-primitives",
+ "dioxus",
+ "dioxus-ssr",
+ "js-sys",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
 name = "ariadyne-organisms"
 version = "0.1.0"
 dependencies = [
@@ -119,6 +132,7 @@ dependencies = [
  "ariadyne-charts",
  "ariadyne-effects",
  "ariadyne-foundation",
+ "ariadyne-grid",
  "ariadyne-organisms",
  "ariadyne-overlays",
  "ariadyne-primitives",

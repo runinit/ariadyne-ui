@@ -192,6 +192,7 @@ fn NavigationTree(on_select: Option<Callback<()>>) -> Element {
     let is_catalog = matches!(current, Route::Catalog {});
     let is_home = matches!(current, Route::Landing {});
     let is_wf = matches!(current, Route::Workflows {});
+    let is_wf_ed = matches!(current, Route::WorkflowEditor {});
     let is_recipes = matches!(current, Route::Recipes {});
     let is_hooks = matches!(current, Route::Hooks {});
     let is_studio = matches!(current, Route::ThemeStudio {});
@@ -218,6 +219,12 @@ fn NavigationTree(on_select: Option<Callback<()>>) -> Element {
                     r#as: move |slot: Slot| route_slot(Route::Workflows {}, slot, on_select),
                     SidebarMenuLabel { "Workflows" }
                     SidebarMenuBadge { class: "docs-nav-phase", "8" }
+                }
+                SidebarMenuButton {
+                    is_active: is_wf_ed,
+                    class: "docs-nav-item",
+                    r#as: move |slot: Slot| route_slot(Route::WorkflowEditor {}, slot, on_select),
+                    SidebarMenuLabel { "Graph Editor" }
                 }
                 SidebarMenuButton {
                     is_active: is_recipes,
@@ -364,6 +371,7 @@ fn IconDockNav() -> Element {
     let is_home = matches!(current, Route::Landing {});
     let is_gs = matches!(current, Route::GettingStarted {});
     let is_wf = matches!(current, Route::Workflows {});
+    let is_wf_ed = matches!(current, Route::WorkflowEditor {});
     let is_recipes = matches!(current, Route::Recipes {});
     let is_hooks = matches!(current, Route::Hooks {});
     let is_studio = matches!(current, Route::ThemeStudio {});
@@ -393,6 +401,14 @@ fn IconDockNav() -> Element {
                 class: "docs-nav-item docs-icon-nav-item",
                 r#as: move |slot: Slot| route_slot(Route::Workflows {}, slot, None),
                 AnimatedIcon { icon: icons::LAYERS, size: IconSize::Sm }
+            }
+            SidebarMenuButton {
+                is_active: is_wf_ed,
+                label: "Graph Editor",
+                title: "Graph Editor",
+                class: "docs-nav-item docs-icon-nav-item",
+                r#as: move |slot: Slot| route_slot(Route::WorkflowEditor {}, slot, None),
+                AnimatedIcon { icon: icons::WORKFLOW, size: IconSize::Sm }
             }
             SidebarMenuButton {
                 is_active: is_recipes,
