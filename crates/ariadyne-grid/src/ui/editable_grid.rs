@@ -8,7 +8,8 @@ use crate::model::{
     GridContextualAction, GridContextualActionEvent, GridEditCommitRequest, GridPin, GridRow,
     GridSelectionRange, GridSelectionRect, GridSort, GridSortDirection, GridViewportMetrics,
     compute_column_layout, compute_column_window, compute_row_window, next_grid_sort,
-    scroll_left_for_column,
+    resolve_selection_rect_indexed, scroll_left_for_column, selected_cells_in_rect_indexed,
+    sort_row_indices,
 };
 #[cfg(target_arch = "wasm32")]
 use ariadyne_foundation::motion::{browser::frame, focus_no_scroll};
@@ -24,7 +25,7 @@ use ariadyne_foundation::{
 };
 use ariadyne_primitives::blocks::{density_row_height_px, scroll_top_for_row};
 use dioxus::prelude::*;
-use std::{cmp::Ordering, collections::HashMap, rc::Rc};
+use std::{collections::HashMap, rc::Rc};
 use wasm_bindgen::JsCast;
 use web_sys::HtmlElement;
 
@@ -92,115 +93,6 @@ impl PartialEq for SharedColumns {
     fn eq(&self, other: &Self) -> bool {
         Rc::ptr_eq(&self.0, &other.0) || *self.0 == *other.0
     }
-}
-
-fn parse_finite_number(raw: &str) -> Option<f64> {
-    let value = raw.trim().parse::<f64>().ok()?;
-    value.is_finite().then_some(value)
-}
-
-fn cmp_case_insensitive(a: &str, b: &str) -> Ordering {
-    let mut left = a.chars().flat_map(char::to_lowercase);
-    let mut right = b.chars().flat_map(char::to_lowercase);
-    loop {
-        match (left.next(), right.next()) {
-            (Some(l), Some(r)) => match l.cmp(&r) {
-                Ordering::Equal => {}
-                other => return other,
-            },
-            (Some(_), None) => return Ordering::Greater,
-            (None, Some(_)) => return Ordering::Less,
-            (None, None) => return a.cmp(b),
-        }
-    }
-}
-
-fn sort_row_indices(
-    rows: &[GridRow],
-    columns: &[GridColumn],
-    sort: Option<&GridSort>,
-) -> (Vec<usize>, HashMap<String, usize>) {
-    let mut order: Vec<usize> = (0..rows.len()).collect();
-    if let Some(sort) = sort
-        && let Some(column) = columns.iter().find(|col| col.id == sort.column_id)
-    {
-        let numeric = column.numeric;
-        let desc = sort.direction == GridSortDirection::Desc;
-        let col_id = column.id.as_str();
-        order.sort_by(|&ai, &bi| {
-            let a = &rows[ai];
-            let b = &rows[bi];
-            let av = a.cell(col_id);
-            let bv = b.cell(col_id);
-            let ordering = if numeric {
-                match (parse_finite_number(av), parse_finite_number(bv)) {
-                    (Some(la), Some(rb)) => {
-                        let cmp = la.total_cmp(&rb);
-                        if desc { cmp.reverse() } else { cmp }
-                    }
-                    (Some(_), None) => Ordering::Less,
-                    (None, Some(_)) => Ordering::Greater,
-                    (None, None) => Ordering::Equal,
-                }
-            } else {
-                let cmp = cmp_case_insensitive(av, bv);
-                if desc { cmp.reverse() } else { cmp }
-            };
-            ordering.then_with(|| a.id.cmp(&b.id))
-        });
-    }
-    let mut pos_by_id = HashMap::with_capacity(order.len());
-    for (pos, &src_idx) in order.iter().enumerate() {
-        if let Some(row) = rows.get(src_idx) {
-            pos_by_id.entry(row.id.clone()).or_insert(pos);
-        }
-    }
-    (order, pos_by_id)
-}
-
-fn resolve_selection_rect_indexed(
-    range: &GridSelectionRange,
-    pos_by_id: &HashMap<String, usize>,
-    layout: &GridColumnLayout,
-) -> Option<GridSelectionRect> {
-    let anchor_row = pos_by_id.get(&range.anchor.row_id).copied()?;
-    let anchor_col = layout.col_index_by_id(&range.anchor.col_id)?;
-    let focus_row = pos_by_id.get(&range.focus.row_id).copied()?;
-    let focus_col = layout.col_index_by_id(&range.focus.col_id)?;
-    Some(GridSelectionRect {
-        row_start: anchor_row.min(focus_row),
-        row_end: anchor_row.max(focus_row),
-        col_start: anchor_col.min(focus_col),
-        col_end: anchor_col.max(focus_col),
-    })
-}
-
-fn selected_cells_in_rect_indexed(
-    rect: GridSelectionRect,
-    rows: &[GridRow],
-    order: &[usize],
-    layout: &GridColumnLayout,
-) -> Vec<GridCellId> {
-    if order.is_empty() || layout.total_cols() == 0 {
-        return Vec::new();
-    }
-    let row_end = rect.row_end.min(order.len() - 1);
-    let col_end = rect.col_end.min(layout.total_cols() - 1);
-    if rect.row_start > row_end || rect.col_start > col_end {
-        return Vec::new();
-    }
-    let visual_cols = layout.visual_columns();
-    let count = (row_end - rect.row_start + 1).saturating_mul(col_end - rect.col_start + 1);
-    let mut out = Vec::with_capacity(count);
-    for &src_idx in &order[rect.row_start..=row_end] {
-        let Some(row) = rows.get(src_idx) else {
-            continue;
-        };
-        for placement in &visual_cols[rect.col_start..=col_end] {
-            out.push(GridCellId::new(row.id.clone(), placement.column.id.clone()));
-        }
-    }
-    out
 }
 
 const fn bool_attr(value: bool) -> &'static str {

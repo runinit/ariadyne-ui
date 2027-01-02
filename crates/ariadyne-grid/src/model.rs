@@ -6,7 +6,7 @@
 
 use std::borrow::Cow;
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// Default body row height in CSS pixels under standard density.
 pub const DEFAULT_GRID_ROW_HEIGHT_PX: u32 = 40;
@@ -788,6 +788,50 @@ fn cmp_case_insensitive(a: &str, b: &str) -> Ordering {
     }
 }
 
+pub(crate) fn sort_row_indices(
+    rows: &[GridRow],
+    columns: &[GridColumn],
+    sort: Option<&GridSort>,
+) -> (Vec<usize>, HashMap<String, usize>) {
+    let mut order: Vec<usize> = (0..rows.len()).collect();
+    if let Some(sort) = sort
+        && let Some(column) = columns.iter().find(|col| col.id == sort.column_id)
+    {
+        let numeric = column.numeric;
+        let desc = sort.direction == GridSortDirection::Desc;
+        let col_id = column.id.as_str();
+        order.sort_by(|&ai, &bi| {
+            let a = &rows[ai];
+            let b = &rows[bi];
+            let av = a.cell(col_id);
+            let bv = b.cell(col_id);
+            let ordering = if numeric {
+                match (parse_finite_number(av), parse_finite_number(bv)) {
+                    (Some(la), Some(rb)) => {
+                        let cmp = la.total_cmp(&rb);
+                        if desc { cmp.reverse() } else { cmp }
+                    }
+                    // Always sink empty or non-finite values to the end regardless of direction.
+                    (Some(_), None) => Ordering::Less,
+                    (None, Some(_)) => Ordering::Greater,
+                    (None, None) => Ordering::Equal,
+                }
+            } else {
+                let cmp = cmp_case_insensitive(av, bv);
+                if desc { cmp.reverse() } else { cmp }
+            };
+            ordering.then_with(|| a.id.cmp(&b.id))
+        });
+    }
+    let mut pos_by_id = HashMap::with_capacity(order.len());
+    for (pos, &src_idx) in order.iter().enumerate() {
+        if let Some(row) = rows.get(src_idx) {
+            pos_by_id.entry(row.id.clone()).or_insert(pos);
+        }
+    }
+    (order, pos_by_id)
+}
+
 /// Sorts `rows` deterministically by `sort`, placing non-finite numeric values last and
 /// breaking ties by ascending [`GridRow::id`].
 #[must_use]
@@ -796,43 +840,65 @@ pub fn sort_grid_rows(
     columns: &[GridColumn],
     sort: Option<&GridSort>,
 ) -> Vec<GridRow> {
-    let mut out = rows.to_vec();
-    let Some(sort) = sort else {
-        return out;
-    };
-    let Some(column) = columns.iter().find(|col| col.id == sort.column_id) else {
-        return out;
-    };
-    let numeric = column.numeric;
-    let desc = sort.direction == GridSortDirection::Desc;
-    let col_id = column.id.as_str();
-    out.sort_by(|a, b| {
-        let av = a.cell(col_id);
-        let bv = b.cell(col_id);
-        let ordering = if numeric {
-            match (parse_finite_number(av), parse_finite_number(bv)) {
-                (Some(la), Some(rb)) => {
-                    let cmp = la.total_cmp(&rb);
-                    if desc { cmp.reverse() } else { cmp }
-                }
-                // Always sink empty or non-finite values to the end regardless of direction.
-                (Some(_), None) => Ordering::Less,
-                (None, Some(_)) => Ordering::Greater,
-                (None, None) => Ordering::Equal,
-            }
-        } else {
-            let cmp = cmp_case_insensitive(av, bv);
-            if desc { cmp.reverse() } else { cmp }
-        };
-        ordering.then_with(|| a.id.cmp(&b.id))
-    });
-    out
+    if sort.is_none_or(|s| !columns.iter().any(|col| col.id == s.column_id)) {
+        return rows.to_vec();
+    }
+    let (order, _) = sort_row_indices(rows, columns, sort);
+    order
+        .into_iter()
+        .filter_map(|i| rows.get(i).cloned())
+        .collect()
 }
 
 /// Finds the current zero-based display index of `row_id` within `rows`.
 #[must_use]
 pub fn row_index_by_id(rows: &[GridRow], row_id: &str) -> Option<usize> {
     rows.iter().position(|row| row.id == row_id)
+}
+
+pub(crate) fn resolve_selection_rect_indexed(
+    range: &GridSelectionRange,
+    pos_by_id: &HashMap<String, usize>,
+    layout: &GridColumnLayout,
+) -> Option<GridSelectionRect> {
+    let anchor_row = pos_by_id.get(&range.anchor.row_id).copied()?;
+    let anchor_col = layout.col_index_by_id(&range.anchor.col_id)?;
+    let focus_row = pos_by_id.get(&range.focus.row_id).copied()?;
+    let focus_col = layout.col_index_by_id(&range.focus.col_id)?;
+    Some(GridSelectionRect {
+        row_start: anchor_row.min(focus_row),
+        row_end: anchor_row.max(focus_row),
+        col_start: anchor_col.min(focus_col),
+        col_end: anchor_col.max(focus_col),
+    })
+}
+
+pub(crate) fn selected_cells_in_rect_indexed(
+    rect: GridSelectionRect,
+    rows: &[GridRow],
+    order: &[usize],
+    layout: &GridColumnLayout,
+) -> Vec<GridCellId> {
+    if order.is_empty() || layout.total_cols() == 0 {
+        return Vec::new();
+    }
+    let row_end = rect.row_end.min(order.len() - 1);
+    let col_end = rect.col_end.min(layout.total_cols() - 1);
+    if rect.row_start > row_end || rect.col_start > col_end {
+        return Vec::new();
+    }
+    let visual_cols = layout.visual_columns();
+    let count = (row_end - rect.row_start + 1).saturating_mul(col_end - rect.col_start + 1);
+    let mut out = Vec::with_capacity(count);
+    for &src_idx in &order[rect.row_start..=row_end] {
+        let Some(row) = rows.get(src_idx) else {
+            continue;
+        };
+        for placement in &visual_cols[rect.col_start..=col_end] {
+            out.push(GridCellId::new(row.id.clone(), placement.column.id.clone()));
+        }
+    }
+    out
 }
 
 /// Resolves a stable [`GridSelectionRange`] into inclusive visual coordinates in the current order.
