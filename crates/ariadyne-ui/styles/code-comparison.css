@@ -1,0 +1,18 @@
+/* State, dark-mode, and hover polish for CodeComparison. */
+.v-code-comparison tbody tr {
+  transition: background-color var(--t-micro) var(--enter);
+}
+.v-code-comparison tbody tr:hover:not([data-change]) {
+  background: var(--v-beige-2);
+}
+:root[data-mode="dark"] .v-code-comparison {
+  background: var(--v-paper);
+  border-color: var(--v-border);
+}
+:root[data-mode="dark"] .v-code-comparison th {
+  background: var(--v-beige-2);
+  color: var(--v-text-2);
+}
+@media (prefers-reduced-motion: reduce) {
+  .v-code-comparison tbody tr { transition: none; }
+}

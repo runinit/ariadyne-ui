@@ -2,38 +2,10 @@
   color: var(--v-text-2);
 }
 
-.v-eg-btn {
-  border: var(--bw-hair) solid var(--v-border);
-  background: var(--v-paper);
-  color: var(--v-text);
-  cursor: pointer;
-  transition:
-    background-color var(--t-micro) var(--enter),
-    border-color var(--t-micro) var(--enter),
-    color var(--t-micro) var(--enter);
-}
-
-.v-eg-btn:hover:not(:disabled) {
-  background: var(--v-beige-2);
-  border-color: var(--v-edge);
-}
-
-.v-eg-btn:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
-.v-eg-btn:disabled {
-  background: var(--v-disabled-face);
-  border-color: var(--v-disabled-edge);
-  color: var(--v-disabled-ink);
-  cursor: not-allowed;
-}
-
-[data-slot="editable-grid-extend-toggle"][aria-pressed="true"] {
-  background: var(--v-ink);
-  border-color: var(--v-ink);
-  color: var(--v-on-ink);
+.v-eg-btn.v-btn .v-icon[data-slot="icon"],
+.v-eg-sort-glyph .v-icon[data-slot="icon"] {
+  width: 14px;
+  height: 14px;
 }
 
 [data-slot="editable-grid-error"] {
@@ -46,6 +18,7 @@
   border: var(--bw-hair) solid var(--v-border);
   background: var(--v-paper);
   color: var(--v-text);
+  box-shadow: var(--shadow-lift);
 }
 
 [data-slot="editable-grid-viewport"]:focus-visible {
@@ -61,7 +34,12 @@
 [data-slot="editable-grid-head"] {
   background: var(--v-beige-2);
   color: var(--v-text-2);
-  border-inline-end: var(--bw-hair) solid var(--v-beige);
+  border-inline-end: var(--bw-hair) solid color-mix(in oklab, var(--v-border) 55%, transparent);
+  transition: background-color var(--t-micro) var(--enter), color var(--t-micro) var(--enter);
+}
+
+[data-slot="editable-grid-sort-btn"]:hover {
+  color: var(--v-text);
 }
 
 [data-slot="editable-grid-head"][aria-sort="ascending"],
@@ -82,14 +60,15 @@
 
 [data-slot="editable-grid-row"] {
   background: var(--v-paper);
-  border-bottom: var(--bw-hair) solid var(--v-beige);
+  border-bottom: var(--bw-hair) solid color-mix(in oklab, var(--v-border) 55%, transparent);
 }
 
 [data-slot="editable-grid-cell"] {
   background: var(--v-paper);
   color: var(--v-text);
-  border-inline-end: var(--bw-hair) solid var(--v-beige);
+  border-inline-end: var(--bw-hair) solid color-mix(in oklab, var(--v-border) 55%, transparent);
   cursor: cell;
+  transition: background-color var(--t-micro) var(--enter);
 }
 
 [data-slot="editable-grid-cell"][data-pinned="left"],
@@ -156,12 +135,12 @@
 
 :root[data-mode="dark"] [data-slot="editable-grid-head"],
 :root[data-mode="dark"] [data-slot="editable-grid-header"] {
-  background: var(--v-beige);
+  background: var(--v-beige-2);
 }
 
 :root[data-mode="dark"] [data-slot="editable-grid-cell"],
 :root[data-mode="dark"] [data-slot="editable-grid-row"] {
-  border-color: var(--v-beige);
+  border-color: color-mix(in oklab, var(--v-border) 55%, transparent);
 }
 
 :root[data-mode="dark"] [data-slot="editable-grid-head"] {
@@ -169,7 +148,7 @@
 }
 
 :root[data-mode="dark"] [data-slot="editable-grid-row"]:hover [data-slot="editable-grid-cell"] {
-  background: var(--v-beige);
+  background: color-mix(in oklab, var(--v-beige) 60%, var(--v-paper));
 }
 
 :root[data-mode="dark"] [data-slot="editable-grid-cell"][data-selected="true"] {
@@ -185,7 +164,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .v-eg-btn {
+  [data-slot="editable-grid-head"],
+  [data-slot="editable-grid-cell"] {
     transition-duration: 0s;
   }
 }

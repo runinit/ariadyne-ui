@@ -12,7 +12,7 @@ fn members(category: MorphCategory) -> (&'static str, TierName) {
         MorphCategory::Buttons => (
             concat!(
                 ".v-btn:not(.-ghost),.v-select,.v-toggle,.v-native,.v-dock__action,.v-menubar__trigger,.v-cal__month,",
-                ".v-caption-pill"
+                ".v-caption-pill,.v-toolbar__toggle"
             ),
             TierName::Pill,
         ),
@@ -28,7 +28,7 @@ fn members(category: MorphCategory) -> (&'static str, TierName) {
         MorphCategory::Pills => (
             concat!(
                 ".v-badge:not(.-count):not(.-sm),.v-time,.v-stamp,.v-delta,.v-kbd,.v-capsule__name,.v-nav__count,",
-                ".v-cal__wk.-on,.v-week__day,.v-bubble,.v-pager button,.v-marker,.v-prov"
+                ".v-cal__wk.-on,.v-week__day,.v-bubble,.v-pager button,.v-marker,.v-prov,.v-block-step-pill"
             ),
             TierName::Tile,
         ),
@@ -48,7 +48,8 @@ fn members(category: MorphCategory) -> (&'static str, TierName) {
                 r#".v-tabs:not(.-underline) .v-tabs:not(.-underline) .v-tab[aria-selected="true"],.v-item,.v-tabs.-pills,"#,
                 r#".v-tabs.-lenses,.v-seg,.v-menubar,.v-dock__item[aria-current="page"],.v-datestrip button[aria-pressed="true"],"#,
                 r#".v-cal__d:is([aria-selected="true"],[aria-pressed="true"],[data-state="active"]),"#,
-                r#".v-menu__item:is([aria-selected="true"],[data-highlighted],[data-state="checked"])"#
+                r#".v-menu__item:is([aria-selected="true"],[data-highlighted],[data-state="checked"]),"#,
+                r#".v-toolbar,.v-bottom-nav__item:is([aria-current="page"],[data-state="active"]),.v-block-step-pill[aria-current="step"]"#
             ),
             TierName::Nav,
         ),
@@ -59,14 +60,15 @@ fn members(category: MorphCategory) -> (&'static str, TierName) {
         MorphCategory::Controls => (
             concat!(
                 ".v-switch,.v-weekdays label,.v-iradio,.v-check input,.v-radio input,.v-slider,.v-track,.v-mood button,.v-hex,",
-                ".v-avatar:not(.-square),.v-ratio,.v-file__thumb,.v-mask,.v-drops .v-drop"
+                ".v-avatar:not(.-square),.v-ratio,.v-file__thumb,.v-mask,.v-drops .v-drop,",
+                ".v-rating__item,.v-color-swatch-picker__item"
             ),
             TierName::Tile,
         ),
         MorphCategory::Surfaces => (
             concat!(
                 ".v-dialog,.v-sheet,.v-drawer,.v-menu,.v-popover,.v-cmd,.v-toast,.v-assist,.v-dock,.v-dockpanel,.v-sidebar,",
-                ".v-scroller,.v-scroll,.v-hovercard>.v-popover,.v-collage,.v-feature,.v-ring,.v-prose"
+                ".v-scroller,.v-scroll,.v-hovercard>.v-popover,.v-collage,.v-feature,.v-ring,.v-prose,.v-bulk-bar,.v-bottom-nav"
             ),
             TierName::Card,
         ),
@@ -89,12 +91,14 @@ const FILLED: &str = concat!(
     ".v-drawer,.v-menu,.v-popover,.v-cmd,.v-toast,.v-assist,.v-dock,.v-dockpanel,.v-sidebar,.v-scroller,.v-collage,",
     ".v-feature__body,.v-feature,.v-ratio,.v-file__thumb,.v-mask,.v-igroup,label.v-input,div.v-input,.v-cmd__input,",
     r#".v-item,.v-menu__item:is([aria-selected="true"],[data-highlighted],[data-state="checked"]),"#,
-    r#".v-dock__item[aria-current="page"],.v-toggle"#
+    r#".v-dock__item[aria-current="page"],.v-toggle,.v-toolbar,.v-toolbar__toggle[aria-pressed="true"],"#,
+    r#".v-bottom-nav__item:is([aria-current="page"],[data-state="active"]),.v-bulk-bar,"#,
+    r#".v-block-step-pill[aria-current="step"],.v-color-swatch-picker__item[aria-checked="true"]"#
 );
 const STROKED: &str = concat!(
     ".v-btn.-outline,.v-badge.-dashed,.v-badge.-test,.v-ibtn,.v-menubar,.v-otp,.v-ring,.v-pager button,",
     ".v-resizable,.v-scroll,.v-state.-filtered,.v-drops .v-drop,.v-mood button,.v-node__port,",
-    ".v-hovercard>.v-popover"
+    ".v-hovercard>.v-popover,.v-color-swatch-picker__item"
 );
 const NEVER: &str = concat!(
     ".v-label,.v-field,.v-help,.v-prov,.v-marker,.v-prose,.v-caps,.v-meta,.v-quiet,.v-sr,",

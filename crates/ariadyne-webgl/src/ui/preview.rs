@@ -137,7 +137,14 @@ pub fn PreviewBackgroundPaint(
     let quiet = choreography().quiet;
     let content = match value.paint() {
         Paint::Plain => return rsx! {},
-        Paint::Pattern(variant) => return rsx! { PatternBackground { variant, opacity: 0.12 } },
+        Paint::Pattern(variant) => {
+            let opacity = if variant == PatternBackgroundVariant::Dots {
+                0.26
+            } else {
+                0.20
+            };
+            return rsx! { PatternBackground { variant, opacity } };
+        }
         Paint::Pigment => rsx! { PigmentField { speed: 0.45, intensity: 0.8, paused: quiet } },
         Paint::Depth(variant) => rsx! {
             DepthBackground {

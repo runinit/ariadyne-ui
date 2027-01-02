@@ -348,6 +348,8 @@ check-tools:
     fi
     node --test tools/perf/test/build_provenance.test.mjs tools/perf/test/mirror_preflight.test.mjs tools/perf/test/verify_resume.test.mjs tools/perf/test/analyze_metrics.test.mjs
     node tools/wasm-budget.mjs --dry-run
+    node tools/check-conventions.mjs --self-test
+    node tools/check-conventions.mjs
     python3 - <<'PY'
     from pathlib import Path
     import yaml

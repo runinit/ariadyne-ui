@@ -1714,7 +1714,7 @@ impl Live {
         // A selection group has one travelling body; its controls and container stay still.
         let grouped = el.within("[data-flow-owned].v-glide").is_some_and(|group| {
             group.get_attribute("data-flow-kind").as_deref() != Some("fill")
-                && group.is(r#".v-tabs,.v-seg,.v-pager,.v-iradios,[role="tablist"],[data-slot="toggle-group"]"#)
+                && group.is(r#".v-tabs,.v-seg,.v-pager,.v-iradios,.v-bottom-nav,.v-block-stepper,[role="tablist"],[data-slot="toggle-group"]"#)
         });
         let still = dom::reduced() || settings.motion.mode == MotionMode::Off || grouped;
         let tier = category::tier(el, resolved.tier, &settings.profile);

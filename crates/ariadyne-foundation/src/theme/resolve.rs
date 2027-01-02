@@ -971,11 +971,16 @@ pub fn resolve_variant(variant: &ThemeVariant, contrast: f64) -> Result<Resolved
     let selection_hex = selection.to_hex();
     let accent_ink_hex = accent_ink_fg.to_hex();
 
+    let beige_2 = if dark {
+        canvas.mix(paper, 0.45)
+    } else {
+        canvas.mix(inset, 0.55)
+    };
     let mut core_vars: Vec<(&'static str, String)> = vec![
         ("--v-canvas", canvas_hex.clone()),
         ("--v-paper", paper_hex.clone()),
         ("--v-beige", inset_hex.clone()),
-        ("--v-beige-2", canvas.mix(inset, 0.55).to_hex()),
+        ("--v-beige-2", beige_2.to_hex()),
         ("--v-cream-pill", paper_hex.clone()),
         ("--v-text", text_hex.clone()),
         ("--v-text-2", secondary_hex.clone()),
@@ -1420,6 +1425,24 @@ mod tests {
                             check.achieved
                         );
                     }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn beige_2_never_collides_with_canvas_paper_or_inset() {
+        for theme in builtin_themes() {
+            for mode in [ThemeMode::Light, ThemeMode::Dark] {
+                let resolved = resolve_theme(&theme, mode, 60.0).unwrap();
+                let beige_2 = resolved.token("--v-beige-2").unwrap();
+                for role in ["--v-canvas", "--v-paper", "--v-beige"] {
+                    assert_ne!(
+                        beige_2,
+                        resolved.token(role).unwrap(),
+                        "{}/{mode:?}: --v-beige-2 collided with {role} ({beige_2})",
+                        theme.id
+                    );
                 }
             }
         }

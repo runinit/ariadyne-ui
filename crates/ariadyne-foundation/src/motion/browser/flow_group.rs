@@ -24,14 +24,17 @@ use std::{
 use wasm_bindgen::{JsCast, JsValue, closure::Closure};
 use web_sys::{Element, Event, FocusEvent, HtmlElement, KeyboardEvent, Node, PointerEvent};
 
-const GROUPS: &str = r#"[role="tablist"],[data-filters],.v-seg,.v-pager,.v-weekdays,.v-tabs,.v-nav,.v-quest__opts,.v-iradios,.v-menu,.v-cmd__list,.v-list,.v-carousel__dots,.v-cal__grid,[data-flow-group],[data-flow-fields],[data-flow-owned]"#;
+const GROUPS: &str = r#"[role="tablist"],[data-filters],.v-seg,.v-pager,.v-weekdays,.v-tabs,.v-nav,.v-quest__opts,.v-iradios,.v-menu,.v-cmd__list,.v-list,.v-carousel__dots,.v-cal__grid,.v-toolbar,.v-bottom-nav,.v-block-stepper,[data-flow-group],[data-flow-fields],[data-flow-owned]"#;
 /// Groups whose items are not found by [`ITEMS`].
-const SPECIAL: [(&str, &str); 5] = [
+const SPECIAL: [(&str, &str); 8] = [
     (".v-menu", ".v-menu__item"),
     (".v-cmd__list", ".v-menu__item"),
     (".v-list", ".v-item"),
     (".v-carousel__dots", "button"),
     (".v-cal__grid", ".v-cal__d"),
+    (".v-toolbar", "[data-toolbar-item]"),
+    (".v-bottom-nav", ".v-bottom-nav__item"),
+    (".v-block-stepper", ".v-block-step-pill"),
 ];
 const ITEMS: &str = r#"button,[role="tab"],label,.v-nav__item,.v-item,[role="radio"]"#;
 const FIELDS: &str = ".v-input,.v-textarea,.v-igroup,.v-native,.v-otp input";

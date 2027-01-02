@@ -1,0 +1,9 @@
+/* State and dark-mode highlight contrast polish for SearchHighlight. */
+.v-search-highlight mark {
+  border-radius: var(--r-xs);
+  padding-inline: 1px;
+}
+:root[data-mode="dark"] .v-search-highlight mark {
+  background: var(--v-yellow);
+  color: var(--v-on-accent);
+}

@@ -1,0 +1,10 @@
+/* State and dark-mode polish for ColorSwatch. */
+.v-color-swatch {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--v-ink) 12%, transparent);
+}
+:root[data-mode="dark"] .v-color-swatch {
+  border-color: var(--v-edge);
+}
+@media (forced-colors: active) {
+  .v-color-swatch { border-color: CanvasText; }
+}

@@ -71,15 +71,26 @@
   gap: var(--s-1);
 }
 
-.v-block-error-link {
+.v-block-error-link,
+.v-block-error-link.v-btn {
   background: none;
   border: 0;
   padding: 0;
+  height: auto;
+  min-height: 0;
+  border-radius: var(--r-xs);
   color: inherit;
   font: inherit;
   text-decoration: underline;
+  justify-content: flex-start;
   text-align: start;
+  white-space: normal;
   cursor: pointer;
+}
+
+.v-block-error-link.v-btn:hover:not(:disabled) {
+  background: transparent;
+  opacity: 0.85;
 }
 
 .v-block-login {
@@ -125,6 +136,7 @@
   color: var(--v-text-2);
   font-size: var(--fs-meta);
   font-weight: var(--fw-medium);
+  transition: background-color var(--t-micro) var(--enter), border-color var(--t-micro) var(--enter), color var(--t-micro) var(--enter);
 }
 
 .v-block-step-pill[aria-current="step"] {
@@ -133,9 +145,31 @@
   color: var(--v-on-ink);
 }
 
+:root[data-mode="dark"] .v-block-step-pill[aria-current="step"] {
+  border-color: var(--v-pink);
+  background: var(--v-pink);
+  color: var(--v-on-accent);
+}
+
 .v-block-step-pill[data-complete="true"] {
   border-color: var(--v-edge);
   color: var(--v-text);
+}
+
+[data-slot="capacity-inspector"][data-state="over"] .v-block-status-line {
+  color: var(--v-danger-ink);
+  font-weight: var(--fw-medium);
+}
+
+[data-slot="capacity-inspector"][data-state="full"] .v-block-status-line {
+  color: var(--v-text);
+  font-weight: var(--fw-medium);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v-block-step-pill {
+    transition: none;
+  }
 }
 
 .v-block-form-grid {

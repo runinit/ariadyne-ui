@@ -1,0 +1,25 @@
+/* State, dark-mode, and motion rules for ActivityCalendar. */
+.v-activity-calendar td[data-count] {
+  transition: background-color var(--t-micro) var(--enter), color var(--t-micro) var(--enter);
+}
+.v-activity-calendar td[data-count]:hover {
+  outline: 1px solid var(--v-edge);
+  outline-offset: -1px;
+}
+:root[data-mode="dark"] .v-activity-calendar {
+  background: var(--v-paper);
+  border-color: var(--v-border);
+}
+:root[data-mode="dark"] .v-activity-calendar td[data-count] {
+  background: var(--v-beige-2);
+}
+:root[data-mode="dark"] .v-activity-calendar td[data-level="4"] {
+  background: var(--v-olive);
+  color: var(--v-on-accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .v-activity-calendar td[data-count] { transition: none; }
+}
+@media (forced-colors: active) {
+  .v-activity-calendar td[data-level="4"] { outline: 2px solid Highlight; }
+}

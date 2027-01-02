@@ -237,7 +237,7 @@ def resolve_paper_core_79(variant: dict, contrast: float = DEFAULT_CONTRAST) -> 
         ("--v-canvas", canvas_hex),
         ("--v-paper", paper_hex),
         ("--v-beige", inset_hex),
-        ("--v-beige-2", to_hex(mix(canvas, inset, 0.55))),
+        ("--v-beige-2", to_hex(mix(canvas, paper, 0.45) if dark else mix(canvas, inset, 0.55))),
         ("--v-cream-pill", paper_hex),
         ("--v-text", text_hex),
         ("--v-text-2", secondary_hex),

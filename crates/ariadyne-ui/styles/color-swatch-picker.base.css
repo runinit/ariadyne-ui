@@ -1,0 +1,7 @@
+.v-color-swatch-picker {
+  display: grid;
+  gap: var(--s-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--fs-control);
+}

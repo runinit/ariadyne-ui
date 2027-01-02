@@ -7,6 +7,9 @@ use super::{Direction, resolve_direction, use_direction};
 use crate::attributes::{AsChild, Slot, attributes, merge};
 #[cfg(target_arch = "wasm32")]
 use crate::motion::use_behaviour;
+use crate::motion::{
+    FlowKind, FlowOptions, MorphCategory, use_flow_group, use_flow_press, use_morph,
+};
 use dioxus::prelude::*;
 
 /// Main axis along which a [`Toolbar`] lays out items and handles arrow keys.
@@ -188,6 +191,12 @@ pub fn Toolbar(
 ) -> Element {
     let resolved_dir = resolve_direction(dir, use_direction());
     let orientation_sig = use_memo(use_reactive(&orientation, |o| o));
+    let morph = use_morph(MorphCategory::Nav);
+    let flow = use_flow_group(FlowOptions {
+        kind: Some(FlowKind::Pill),
+        items: Some("[data-toolbar-item]"),
+        active: Some(r#"[aria-pressed="true"],[data-state="on"]"#),
+    });
     #[cfg(target_arch = "wasm32")]
     let dir_sig = use_memo(use_reactive(&resolved_dir, |d| d));
     #[cfg(target_arch = "wasm32")]
@@ -221,6 +230,8 @@ pub fn Toolbar(
         "data-slot": "toolbar",
         "data-orientation": orientation.as_str(),
         onmounted: move |event: MountedEvent| {
+            morph.call(event.clone());
+            flow.call(event.clone());
             #[cfg(target_arch = "wasm32")]
             mount_root.call(event.clone());
             if let Some(handler) = onmounted {
@@ -293,6 +304,7 @@ pub fn ToolbarButton(
     #[props(extends = GlobalAttributes, extends = button)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
+    let press = use_flow_press();
     let is_disabled = disabled();
     let mut base = attributes!(button {
         class: "v-toolbar__button",
@@ -300,6 +312,7 @@ pub fn ToolbarButton(
         "data-toolbar-item": "",
         "data-disabled": is_disabled.then_some("true"),
         aria_disabled: is_disabled.then_some("true"),
+        onmounted: move |event: MountedEvent| press.call(event),
         onclick: move |event: MouseEvent| {
             if *disabled.peek() {
                 event.prevent_default();
@@ -350,6 +363,8 @@ pub fn ToolbarToggle(
     #[props(extends = GlobalAttributes, extends = button)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
+    let morph = use_morph(MorphCategory::Buttons);
+    let press = use_flow_press();
     let (current, set_pressed) =
         crate::controlled::use_controlled_state(pressed, default_pressed, on_pressed_change);
     let is_pressed = current();
@@ -365,6 +380,10 @@ pub fn ToolbarToggle(
         "data-toolbar-item": "",
         "data-state": if is_pressed { "on" } else { "off" },
         "data-disabled": is_disabled.then_some("true"),
+        onmounted: move |event: MountedEvent| {
+            morph.call(event.clone());
+            press.call(event);
+        },
         onclick: move |event: MouseEvent| {
             if *disabled.peek() {
                 event.prevent_default();

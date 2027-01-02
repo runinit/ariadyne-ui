@@ -29,17 +29,10 @@
   gap: var(--s-2);
 }
 
-.v-eg-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: var(--ctl-sm);
+.v-eg-btn.v-btn {
+  gap: var(--s-1);
   padding-inline: var(--s-3);
-  padding-block: var(--s-1);
-  border-radius: var(--r-sm);
   font-size: var(--fs-meta);
-  font-weight: var(--fw-medium);
-  line-height: var(--lh-control);
   white-space: nowrap;
 }
 
@@ -170,8 +163,9 @@
 }
 
 .v-eg-sort-glyph {
+  display: inline-flex;
+  align-items: center;
   flex: 0 0 auto;
-  font-size: var(--fs-caps);
 }
 
 [data-slot="editable-grid-editor"] {

@@ -1,0 +1,10 @@
+.v-rating {
+  display: grid;
+  gap: var(--s-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--fs-control);
+}
+.v-rating__heading { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-3); }
+.v-rating__stars { display: flex; flex-wrap: wrap; gap: 0; }
+.v-rating .v-icon { width: 26px; height: 26px; }

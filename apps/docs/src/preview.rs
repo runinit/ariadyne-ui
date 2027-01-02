@@ -387,8 +387,9 @@ fn Background(value: String) -> Element {
         }
         _ => return rsx! {},
     };
+    let opacity = if variant == Pattern::Dots { 0.26 } else { 0.20 };
     rsx! {
-        PatternBackground { variant, opacity: 0.12 }
+        PatternBackground { variant, opacity }
     }
 }
 
@@ -453,6 +454,7 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
     let mut tab = use_signal(|| "preview".to_string());
     let mut viewport = use_signal(|| "full".to_string());
     let mut theme = use_signal(|| "auto".to_string());
+    let mut ground = use_signal(|| "canvas".to_string());
     let mut density = use_signal(|| Density::Standard);
     use_context_provider(|| StageMode(theme));
     use_context_provider(|| StageDensity(density));
@@ -504,6 +506,7 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
                 set_if_changed(tab, "preview".into());
                 set_if_changed(viewport, "full".into());
                 set_if_changed(theme, "auto".into());
+                set_if_changed(ground, "canvas".into());
                 set_if_changed(density, Density::Standard);
                 set_if_changed(primary_ready, next_inline || same_warm_embed);
                 set_if_changed(background, next_bg.into());
@@ -553,6 +556,16 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
         "light" => "Light",
         "dark" => "Dark",
         _ => "Auto",
+    };
+    let stage_ground = if stale {
+        "canvas".to_string()
+    } else {
+        ground()
+    };
+    let ground_label = match stage_ground.as_str() {
+        "paper" => "Paper",
+        "ink" => "Ink",
+        _ => "Canvas",
     };
     let density_label = match active_density {
         Density::Standard => "Standard",
@@ -698,6 +711,7 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
                                             ..PreviewConfig::from_guide(guide)
                                         });
                                     theme.set("auto".into());
+                                    ground.set("canvas".into());
                                     density.set(Density::Standard);
                                     viewport.set("full".into());
                                     background.set(default_bg.into());
@@ -831,6 +845,35 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
                                                 size: ButtonSize::Sm,
                                                 variant: ButtonVariant::Ghost,
                                                 class: "docs-tool-btn",
+                                                "data-testid": "preview-ground-toggle",
+                                                aria_label: "Stage ground: {ground_label}",
+                                                attributes: slot.attributes,
+                                                {slot.children}
+                                            }
+                                        },
+                                        onclick: move |_| {
+                                            let next = match ground.peek().as_str() {
+                                                "canvas" => "paper",
+                                                "paper" => "ink",
+                                                _ => "canvas",
+                                            };
+                                            ground.set(next.to_string());
+                                        },
+                                        AnimatedIcon {
+                                            icon: icons::LAYERS,
+                                            size: IconSize::Sm,
+                                        }
+                                        "{ground_label}"
+                                    }
+                                    TooltipContent { "Cycle stage ground (Canvas / Paper / Ink)" }
+                                }
+                                Tooltip {
+                                    TooltipTrigger {
+                                        r#as: move |slot: Slot| rsx! {
+                                            Button {
+                                                size: ButtonSize::Sm,
+                                                variant: ButtonVariant::Ghost,
+                                                class: "docs-tool-btn",
                                                 "data-testid": "preview-density-toggle",
                                                 aria_label: "Preview density: {density_label}",
                                                 attributes: slot.attributes,
@@ -861,6 +904,7 @@ pub(crate) fn ComponentPreview(name: String, guide: &'static ComponentGuide) -> 
                     }
                     ThemeScope {
                         class: "docs-preview-stage",
+                        "data-ground": stage_ground,
                         mode: stage_mode_override,
                         density: stage_density_override,
                         div {
