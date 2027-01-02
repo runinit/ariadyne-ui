@@ -1,8 +1,8 @@
-//! Interactive Dioxus component for the local visual workflow editor (`/workflow-editor`).
+//! Interactive Dioxus component for the opt-in visual workflow graph editor.
 
 #[cfg(target_arch = "wasm32")]
-use super::model::clamp_position;
-use super::{
+use crate::model::clamp_position;
+use crate::{
     codec::{INVALID_SNAPSHOT_SAMPLE, WORKFLOW_SNAPSHOT_VERSION, decode_snapshot, encode_snapshot},
     history::WorkflowHistory,
     model::{
@@ -10,12 +10,15 @@ use super::{
         edge_bezier_path, parse_port_ref, port_anchor_at,
     },
 };
-use crate::brand::{SiteFooter, SiteHeader};
-use ariadyne_ui::ui::{
+use ariadyne_foundation::{
+    attributes::{attributes, merge},
+    id::use_instance_id,
+};
+use ariadyne_primitives::ui::{
     Alert, AlertBody, AlertDescription, AlertTitle, AlertVariant, Badge, BadgeSize, BadgeVariant,
     Button, ButtonSize, ButtonType, ButtonVariant, Card, CardContent, CardDescription, CardHeader,
-    CardSize, CardTitle, CardVariant, Container, ContainerSize, Inline, Input, InputSize,
-    LayoutAlign, LayoutJustify, Separator, Space, Stack, Textarea,
+    CardSize, CardTitle, CardVariant, Inline, Input, InputSize, LayoutAlign, LayoutJustify,
+    Separator, Space, Stack, Textarea,
 };
 use dioxus::prelude::*;
 #[cfg(target_arch = "wasm32")]
@@ -75,9 +78,9 @@ struct RenderedNode {
 
 #[cfg(target_arch = "wasm32")]
 struct DragListeners {
-    _move: ariadyne_ui::motion::browser::dom::Listener,
-    _up: ariadyne_ui::motion::browser::dom::Listener,
-    _cancel: ariadyne_ui::motion::browser::dom::Listener,
+    _move: ariadyne_foundation::motion::browser::dom::Listener,
+    _up: ariadyne_foundation::motion::browser::dom::Listener,
+    _cancel: ariadyne_foundation::motion::browser::dom::Listener,
 }
 
 fn palette_testid(kind: NodeKind) -> &'static str {
@@ -427,7 +430,7 @@ fn is_editable_target(_event: &KeyboardEvent) -> bool {
 fn extract_pointer_down(event: &PointerEvent) -> Option<(f64, f64, i16)> {
     let data = event.data();
     let pe = data.downcast::<web_sys::PointerEvent>()?;
-    let (cx, cy) = ariadyne_ui::motion::browser::dom::position(pe);
+    let (cx, cy) = ariadyne_foundation::motion::browser::dom::position(pe);
     Some((cx, cy, pe.button()))
 }
 
@@ -438,7 +441,7 @@ fn extract_pointer_down(_event: &PointerEvent) -> Option<(f64, f64, i16)> {
 
 #[cfg(target_arch = "wasm32")]
 fn focus_selector(selector: &str) {
-    if let Some(el) = ariadyne_ui::motion::browser::dom::document()
+    if let Some(el) = ariadyne_foundation::motion::browser::dom::document()
         .and_then(|doc| doc.query_selector(selector).ok().flatten())
         .and_then(|node| node.dyn_into::<web_sys::HtmlElement>().ok())
     {
@@ -449,34 +452,82 @@ fn focus_selector(selector: &str) {
 #[cfg(not(target_arch = "wasm32"))]
 fn focus_selector(_selector: &str) {}
 
-/// Interactive data-only visual workflow editor hosted at `/workflow-editor`.
+/// Interactive data-only visual workflow graph editor with typed ports, DAG cycle detection,
+/// pointer and keyboard editing, bounded undo/redo, and strict versioned JSON snapshots.
 #[component]
-pub(crate) fn WorkflowEditor() -> Element {
-    let initial_graph = use_hook(WorkflowGraph::sample);
-    let initial_node_id = initial_graph.nodes.first().map(|n| n.id.clone());
-    let initial_label = initial_graph
+pub fn WorkflowEditor(
+    /// Optional externally owned graph signal; when omitted, the editor owns local state.
+    #[props(default)]
+    graph: Option<Signal<WorkflowGraph>>,
+    /// Initial graph seeded when `graph` is omitted (defaults to [`WorkflowGraph::sample`]) and
+    /// restored by the Reset control.
+    #[props(default)]
+    initial_graph: Option<WorkflowGraph>,
+    /// Optional callback fired after every committed graph mutation.
+    #[props(default)]
+    on_change: Option<EventHandler<WorkflowGraph>>,
+    /// Whether to display the header row with title, subtitle, and live metrics badges.
+    #[props(default = true)]
+    show_header: bool,
+    /// Optional custom heading shown when `show_header` is `true`.
+    #[props(into, default)]
+    title: Option<String>,
+    /// Optional custom subtitle shown when `show_header` is `true`.
+    #[props(into, default)]
+    subtitle: Option<String>,
+    /// Whether to display the JSON snapshot panel and Export/Load/Test Invalid toolbar buttons.
+    #[props(default = true)]
+    show_snapshot_panel: bool,
+    /// Accessible label for the interactive graph canvas region.
+    #[props(into, default)]
+    aria_label: Option<String>,
+    /// Additional CSS classes appended to the root `.wf-ed` container.
+    #[props(into, default)]
+    class: String,
+    /// Additional HTML attributes and event handlers forwarded to the root container.
+    #[props(extends = GlobalAttributes, extends = div)]
+    attributes: Vec<Attribute>,
+) -> Element {
+    let uid = use_instance_id("wf-ed");
+    let label_input_id = format!("{uid}-label");
+    let desc_input_id = format!("{uid}-desc");
+    let connect_src_id = format!("{uid}-connect-source");
+    let connect_dst_id = format!("{uid}-connect-target");
+    let snapshot_input_id = format!("{uid}-snapshot");
+    let e_focus_selector = format!("#{label_input_id}");
+
+    let seed_graph = use_hook(|| match (&graph, initial_graph) {
+        (Some(sig), None) => sig.peek().clone(),
+        (_, Some(init)) => init,
+        (None, None) => WorkflowGraph::sample(),
+    });
+    let initial_node_id = seed_graph.nodes.first().map(|n| n.id.clone());
+    let initial_label = seed_graph
         .nodes
         .first()
         .map(|n| n.label.clone())
         .unwrap_or_default();
-    let initial_desc = initial_graph
+    let initial_desc = seed_graph
         .nodes
         .first()
         .map(|n| n.description.clone())
         .unwrap_or_default();
-    let initial_src = initial_graph
+    let initial_src = seed_graph
         .output_port_options()
         .first()
         .map(|o| o.value.clone())
         .unwrap_or_default();
-    let initial_dst = initial_graph
+    let initial_dst = seed_graph
         .input_port_options()
         .first()
         .map(|o| o.value.clone())
         .unwrap_or_default();
-    let initial_snapshot = use_hook(|| encode_snapshot(&initial_graph));
+    let initial_snapshot = use_hook(|| encode_snapshot(&seed_graph));
 
-    let mut graph = use_signal(|| initial_graph.clone());
+    let local_graph = use_signal(|| seed_graph.clone());
+    let mut graph = graph.unwrap_or(local_graph);
+    let mut cfg_on_change = use_hook(|| CopyValue::new(on_change));
+    cfg_on_change.set(on_change);
     let mut history = use_signal(WorkflowHistory::new);
     let mut selected_node = use_signal(|| initial_node_id);
     let mut selected_edge = use_signal(|| None::<String>);
@@ -506,6 +557,9 @@ pub(crate) fn WorkflowEditor() -> Element {
         sync_inspector(&next, Some(&id), label_draft, desc_draft);
         sync_connect_selects(&next, connect_source, connect_target);
         graph.set(next);
+        if let Some(cb) = cfg_on_change() {
+            cb.call(graph.peek().clone());
+        }
         live_status.set(format!("Added {} node ({id}).", kind.title()));
     });
 
@@ -533,6 +587,9 @@ pub(crate) fn WorkflowEditor() -> Element {
                 error_msg.set(None);
                 sync_inspector(&next, None, label_draft, desc_draft);
                 graph.set(next);
+                if let Some(cb) = cfg_on_change() {
+                    cb.call(graph.peek().clone());
+                }
                 live_status.set(format!(
                     "Connected {from_node}:{from_port} to {to_node}:{to_port} ({edge_id})."
                 ));
@@ -563,6 +620,9 @@ pub(crate) fn WorkflowEditor() -> Element {
                 sync_inspector(&next, next_sel.as_deref(), label_draft, desc_draft);
                 sync_connect_selects(&next, connect_source, connect_target);
                 graph.set(next);
+                if let Some(cb) = cfg_on_change() {
+                    cb.call(graph.peek().clone());
+                }
                 live_status.set(format!(
                     "Deleted node \"{}\" ({node_id}) and {edge_count} incident edge(s).",
                     removed.label
@@ -575,6 +635,9 @@ pub(crate) fn WorkflowEditor() -> Element {
             selected_edge.set(None);
             error_msg.set(None);
             graph.set(next);
+            if let Some(cb) = cfg_on_change() {
+                cb.call(graph.peek().clone());
+            }
             live_status.set(format!(
                 "Deleted edge {} ({}:{} -> {}:{}).",
                 removed.id, removed.from_node, removed.from_port, removed.to_node, removed.to_port
@@ -598,6 +661,9 @@ pub(crate) fn WorkflowEditor() -> Element {
             sync_inspector(&prev, sel.as_deref(), label_draft, desc_draft);
             sync_connect_selects(&prev, connect_source, connect_target);
             graph.set(prev);
+            if let Some(cb) = cfg_on_change() {
+                cb.call(graph.peek().clone());
+            }
             live_status.set("Undid last workflow edit.".to_string());
         }
     });
@@ -618,25 +684,32 @@ pub(crate) fn WorkflowEditor() -> Element {
             sync_inspector(&restored, sel.as_deref(), label_draft, desc_draft);
             sync_connect_selects(&restored, connect_source, connect_target);
             graph.set(restored);
+            if let Some(cb) = cfg_on_change() {
+                cb.call(graph.peek().clone());
+            }
             live_status.set("Redid workflow edit.".to_string());
         }
     });
 
+    let reset_seed = seed_graph.clone();
     let reset_action = use_callback(move |()| {
         let before = graph.peek().clone();
-        let sample = WorkflowGraph::sample();
+        let reset_graph = reset_seed.clone();
         history.write().push_undo(before);
-        let sel = sample.nodes.first().map(|n| n.id.clone());
-        let json = encode_snapshot(&sample);
+        let sel = reset_graph.nodes.first().map(|n| n.id.clone());
+        let json = encode_snapshot(&reset_graph);
         selected_node.set(sel.clone());
         selected_edge.set(None);
         pending_port.set(None);
         error_msg.set(None);
         snapshot_draft.set(json);
-        sync_inspector(&sample, sel.as_deref(), label_draft, desc_draft);
-        sync_connect_selects(&sample, connect_source, connect_target);
-        graph.set(sample);
-        live_status.set("Reset graph to the four-node starter chain.".to_string());
+        sync_inspector(&reset_graph, sel.as_deref(), label_draft, desc_draft);
+        sync_connect_selects(&reset_graph, connect_source, connect_target);
+        graph.set(reset_graph);
+        if let Some(cb) = cfg_on_change() {
+            cb.call(graph.peek().clone());
+        }
+        live_status.set("Reset graph to its initial state.".to_string());
     });
 
     let apply_inspector = use_callback(move |()| {
@@ -658,6 +731,9 @@ pub(crate) fn WorkflowEditor() -> Element {
             error_msg.set(None);
             sync_inspector(&next, Some(&node_id), label_draft, desc_draft);
             graph.set(next);
+            if let Some(cb) = cfg_on_change() {
+                cb.call(graph.peek().clone());
+            }
             live_status.set(format!("Updated metadata for node {node_id}."));
         } else {
             error_msg.set(None);
@@ -693,6 +769,9 @@ pub(crate) fn WorkflowEditor() -> Element {
                 sync_inspector(&loaded, sel.as_deref(), label_draft, desc_draft);
                 sync_connect_selects(&loaded, connect_source, connect_target);
                 graph.set(loaded);
+                if let Some(cb) = cfg_on_change() {
+                    cb.call(graph.peek().clone());
+                }
                 live_status.set(format!(
                     "Loaded snapshot v{WORKFLOW_SNAPSHOT_VERSION} ({n_count} nodes, {e_count} edges)."
                 ));
@@ -781,6 +860,9 @@ pub(crate) fn WorkflowEditor() -> Element {
                 history.write().push_undo(session.start_graph);
                 error_msg.set(None);
                 graph.set(next);
+                if let Some(cb) = cfg_on_change() {
+                    cb.call(graph.peek().clone());
+                }
                 live_status.set(format!(
                     "Moved node {} to ({final_x}, {final_y}).",
                     session.node_id
@@ -825,26 +907,26 @@ pub(crate) fn WorkflowEditor() -> Element {
         sync_inspector(&current, Some(&node_id), label_draft, desc_draft);
         #[cfg(target_arch = "wasm32")]
         if drag_listeners.peek().is_none()
-            && let Some(win) = ariadyne_ui::motion::browser::dom::window()
+            && let Some(win) = ariadyne_foundation::motion::browser::dom::window()
         {
             drag_listeners.set(Some(DragListeners {
-                _move: ariadyne_ui::motion::browser::dom::listen(
+                _move: ariadyne_foundation::motion::browser::dom::listen(
                     &win,
                     "pointermove",
                     move |ev: web_sys::PointerEvent| {
-                        let (cx, cy) = ariadyne_ui::motion::browser::dom::position(&ev);
+                        let (cx, cy) = ariadyne_foundation::motion::browser::dom::position(&ev);
                         on_drag_move.call((cx, cy));
                     },
                 ),
-                _up: ariadyne_ui::motion::browser::dom::listen(
+                _up: ariadyne_foundation::motion::browser::dom::listen(
                     &win,
                     "pointerup",
                     move |ev: web_sys::PointerEvent| {
-                        let (cx, cy) = ariadyne_ui::motion::browser::dom::position(&ev);
+                        let (cx, cy) = ariadyne_foundation::motion::browser::dom::position(&ev);
                         on_drag_end.call((cx, cy));
                     },
                 ),
-                _cancel: ariadyne_ui::motion::browser::dom::listen(
+                _cancel: ariadyne_foundation::motion::browser::dom::listen(
                     &win,
                     "pointercancel",
                     move |_: web_sys::PointerEvent| {
@@ -892,7 +974,7 @@ pub(crate) fn WorkflowEditor() -> Element {
         let shift = mods.shift();
         let key = event.key();
 
-        // Always yield Ctrl/Cmd+K to the global docs search palette.
+        // Always yield Ctrl/Cmd+K to host search palettes.
         if cmd_or_ctrl && matches!(&key, Key::Character(s) if s.eq_ignore_ascii_case("k")) {
             return;
         }
@@ -983,6 +1065,9 @@ pub(crate) fn WorkflowEditor() -> Element {
                     let (nx, ny) = (moved.x, moved.y);
                     history.write().push_undo(before);
                     graph.set(next);
+                    if let Some(cb) = cfg_on_change() {
+                        cb.call(graph.peek().clone());
+                    }
                     live_status.set(format!("Nudged node {node_id} to ({nx}, {ny})."));
                 }
             }
@@ -1012,7 +1097,7 @@ pub(crate) fn WorkflowEditor() -> Element {
             }
             Key::Character(s) if s.eq_ignore_ascii_case("e") => {
                 event.prevent_default();
-                focus_selector("[data-testid=\"wf-ed-label-input\"]");
+                focus_selector(&e_focus_selector);
             }
             Key::Delete | Key::Backspace => {
                 if selected_node.peek().is_some() || selected_edge.peek().is_some() {
@@ -1059,354 +1144,333 @@ pub(crate) fn WorkflowEditor() -> Element {
         .as_deref()
         .and_then(|id| current_graph.node(id));
 
+    let header_title = title.unwrap_or_else(|| "Visual Workflow Editor".to_string());
+    let header_subtitle = subtitle.unwrap_or_else(|| {
+        "Build typed node-and-edge automation graphs locally with cycle detection, drag or keyboard positioning, bounded undo/redo, and strict versioned JSON snapshots. No execution engine or network calls.".to_string()
+    });
+    let canvas_aria_label = aria_label.unwrap_or_else(|| {
+        "Workflow graph canvas. Use [ and ] to select nodes, arrow keys to nudge, C to connect, E to edit label, Delete to remove.".to_string()
+    });
+    let root_class = if class.trim().is_empty() {
+        "wf-ed".to_string()
+    } else {
+        format!("wf-ed {}", class.trim())
+    };
+    let base = attributes!(div {
+        class: root_class,
+        "data-slot": "workflow-editor",
+        onkeydown: handle_keydown,
+    });
+
     rsx! {
-        div { class: "story-page",
-            SiteHeader {}
-            main { id: "story-main", class: "wf-ed-page",
-                Container { size: ContainerSize::Wide, padded: true,
+        div { ..merge(vec![base, attributes]),
+            if show_header {
+                header { class: "wf-ed-header",
+                    Stack { gap: Space::Sm,
+                        Inline { gap: Space::Sm, align: Some(LayoutAlign::Center), wrap: true,
+                            Badge { variant: BadgeVariant::PinkSoft, size: BadgeSize::Sm,
+                                "Workflow Graph"
+                            }
+                            Badge { variant: BadgeVariant::Cream, size: BadgeSize::Sm,
+                                "Data-only · Snapshot v{WORKFLOW_SNAPSHOT_VERSION}"
+                            }
+                        }
+                        h1 { class: "wf-ed-title", "{header_title}" }
+                        p { class: "wf-ed-subtitle", "{header_subtitle}" }
+                    }
                     div {
-                        class: "wf-ed",
-                        "data-slot": "workflow-editor",
-                        "data-testid": "workflow-editor-root",
-                        onkeydown: handle_keydown,
-                        header { class: "wf-ed-header",
+                        class: "wf-ed-metrics",
+                        "data-testid": "wf-ed-metrics",
+                        "data-node-count": "{node_count}",
+                        "data-edge-count": "{edge_count}",
+                        "data-undo-depth": "{undo_depth}",
+                        "data-redo-depth": "{redo_depth}",
+                        Badge { variant: BadgeVariant::BlueSoft, size: BadgeSize::Sm, "Nodes: {node_count}" }
+                        Badge { variant: BadgeVariant::OliveSoft, size: BadgeSize::Sm, "Edges: {edge_count}" }
+                        Badge { variant: BadgeVariant::Default, size: BadgeSize::Sm, "Undo: {undo_depth}" }
+                        Badge { variant: BadgeVariant::Default, size: BadgeSize::Sm, "Redo: {redo_depth}" }
+                    }
+                }
+            }
+
+            // Palette & toolbar controls
+            section { class: "wf-ed-controls", aria_label: "Workflow palette and actions",
+                div { class: "wf-ed-control-group", role: "group", aria_label: "Add node",
+                    span { class: "wf-ed-group-label", "Palette (1–5)" }
+                    Inline { gap: Space::Xs, wrap: true,
+                        for kind in NodeKind::ALL {
+                            Button {
+                                key: "{kind.as_str()}",
+                                "data-testid": "{palette_testid(kind)}",
+                                r#type: ButtonType::Button,
+                                size: ButtonSize::Sm,
+                                variant: ButtonVariant::Outline,
+                                onclick: move |_| add_node_action.call(kind),
+                                "+ {kind.title()}"
+                            }
+                        }
+                    }
+                }
+                div { class: "wf-ed-control-group", role: "group", aria_label: "Edit history and snapshot",
+                    span { class: "wf-ed-group-label", "Actions" }
+                    Inline { gap: Space::Xs, wrap: true,
+                        Button {
+                            "data-testid": "wf-ed-undo",
+                            r#type: ButtonType::Button,
+                            size: ButtonSize::Sm,
+                            variant: ButtonVariant::Outline,
+                            disabled: !can_undo,
+                            onclick: move |_| undo_action.call(()),
+                            "Undo"
+                        }
+                        Button {
+                            "data-testid": "wf-ed-redo",
+                            r#type: ButtonType::Button,
+                            size: ButtonSize::Sm,
+                            variant: ButtonVariant::Outline,
+                            disabled: !can_redo,
+                            onclick: move |_| redo_action.call(()),
+                            "Redo"
+                        }
+                        Button {
+                            "data-testid": "wf-ed-delete",
+                            r#type: ButtonType::Button,
+                            size: ButtonSize::Sm,
+                            variant: ButtonVariant::Danger,
+                            disabled: !has_selection,
+                            onclick: move |_| delete_selected.call(()),
+                            "Delete selected"
+                        }
+                        Button {
+                            "data-testid": "wf-ed-reset",
+                            r#type: ButtonType::Button,
+                            size: ButtonSize::Sm,
+                            variant: ButtonVariant::Ghost,
+                            onclick: move |_| reset_action.call(()),
+                            "Reset"
+                        }
+                        if show_snapshot_panel {
+                            Button {
+                                "data-testid": "wf-ed-snapshot-export",
+                                r#type: ButtonType::Button,
+                                size: ButtonSize::Sm,
+                                variant: ButtonVariant::Secondary,
+                                onclick: move |_| export_snapshot.call(()),
+                                "Export JSON"
+                            }
+                            Button {
+                                "data-testid": "wf-ed-snapshot-load",
+                                r#type: ButtonType::Button,
+                                size: ButtonSize::Sm,
+                                variant: ButtonVariant::Accent,
+                                onclick: move |_| load_snapshot.call(()),
+                                "Load JSON"
+                            }
+                            Button {
+                                "data-testid": "wf-ed-snapshot-invalid",
+                                r#type: ButtonType::Button,
+                                size: ButtonSize::Sm,
+                                variant: ButtonVariant::Outline,
+                                onclick: move |_| load_invalid_sample.call(()),
+                                "Test Invalid"
+                            }
+                        }
+                    }
+                }
+            }
+
+            if let Some(err) = error_msg() {
+                Alert {
+                    "data-testid": "wf-ed-error",
+                    variant: AlertVariant::Danger,
+                    AlertBody {
+                        AlertTitle { "Workflow validation error" }
+                        AlertDescription { "{err}" }
+                    }
+                }
+            }
+
+            div {
+                class: "wf-ed-live-status",
+                "data-testid": "wf-ed-live-status",
+                role: "status",
+                aria_live: "polite",
+                "{live_status}"
+            }
+
+            // Workspace: canvas + inspector sidebar
+            div { class: "wf-ed-workspace",
+                div {
+                    class: "wf-ed-canvas",
+                    "data-slot": "workflow-editor-canvas",
+                    "data-testid": "wf-ed-canvas",
+                    tabindex: "0",
+                    role: "region",
+                    aria_label: "{canvas_aria_label}",
+                    div {
+                        class: "wf-ed-stage",
+                        style: "width:{CANVAS_WIDTH}px;height:{CANVAS_HEIGHT}px;",
+                        svg {
+                            class: "wf-ed-edges",
+                            width: "{CANVAS_WIDTH}",
+                            height: "{CANVAS_HEIGHT}",
+                            view_box: "0 0 {CANVAS_WIDTH} {CANVAS_HEIGHT}",
+                            "aria-hidden": "true",
+                            "focusable": "false",
+                            for edge in rendered_edges {
+                                path {
+                                    key: "{edge.id}",
+                                    class: if edge.selected { "wf-ed-edge is-selected" } else { "wf-ed-edge" },
+                                    "data-slot": "workflow-editor-edge",
+                                    "data-edge-id": "{edge.id}",
+                                    "data-from": "{edge.from}",
+                                    "data-to": "{edge.to}",
+                                    d: "{edge.path}",
+                                }
+                            }
+                        }
+
+                        for node in rendered_nodes {
+                            WorkflowNodeCard {
+                                key: "{node.id}",
+                                node,
+                                on_pointer_down: on_node_pointer_down,
+                                on_select: on_node_select,
+                                on_port_activate,
+                            }
+                        }
+                    }
+                }
+
+                aside { class: "wf-ed-sidebar", aria_label: "Node inspector and connections",
+                    // Inspector card
+                    Card { variant: CardVariant::Cream, size: CardSize::Sm,
+                        CardHeader {
+                            CardTitle { "Inspector" }
+                            CardDescription {
+                                if let Some(node) = inspector_node {
+                                    "Editing {node.id} ({node.kind.title()})"
+                                } else {
+                                    "Select a node to edit its label and description."
+                                }
+                            }
+                        }
+                        CardContent {
                             Stack { gap: Space::Sm,
-                                Inline { gap: Space::Sm, align: Some(LayoutAlign::Center), wrap: true,
-                                    Badge { variant: BadgeVariant::PinkSoft, size: BadgeSize::Sm,
-                                        "Local Prototype"
-                                    }
-                                    Badge { variant: BadgeVariant::Cream, size: BadgeSize::Sm,
-                                        "Data-only · Snapshot v{WORKFLOW_SNAPSHOT_VERSION}"
-                                    }
-                                }
-                                h1 { class: "wf-ed-title", "Visual Workflow Editor" }
-                                p { class: "wf-ed-subtitle",
-                                    "Build typed node-and-edge automation graphs locally with cycle detection, drag or keyboard positioning, bounded undo/redo, and strict versioned JSON snapshots. No execution engine or network calls."
-                                }
-                            }
-                            div {
-                                class: "wf-ed-metrics",
-                                "data-testid": "wf-ed-metrics",
-                                "data-node-count": "{node_count}",
-                                "data-edge-count": "{edge_count}",
-                                "data-undo-depth": "{undo_depth}",
-                                "data-redo-depth": "{redo_depth}",
-                                Badge { variant: BadgeVariant::BlueSoft, size: BadgeSize::Sm, "Nodes: {node_count}" }
-                                Badge { variant: BadgeVariant::OliveSoft, size: BadgeSize::Sm, "Edges: {edge_count}" }
-                                Badge { variant: BadgeVariant::Default, size: BadgeSize::Sm, "Undo: {undo_depth}" }
-                                Badge { variant: BadgeVariant::Default, size: BadgeSize::Sm, "Redo: {redo_depth}" }
-                            }
-                        }
-
-                        // Palette & toolbar controls
-                        section { class: "wf-ed-controls", aria_label: "Workflow palette and actions",
-                            div { class: "wf-ed-control-group", role: "group", aria_label: "Add node",
-                                span { class: "wf-ed-group-label", "Palette (1–5)" }
-                                Inline { gap: Space::Xs, wrap: true,
-                                    for kind in NodeKind::ALL {
-                                        Button {
-                                            key: "{kind.as_str()}",
-                                            "data-testid": "{palette_testid(kind)}",
-                                            r#type: ButtonType::Button,
-                                            size: ButtonSize::Sm,
-                                            variant: ButtonVariant::Outline,
-                                            onclick: move |_| add_node_action.call(kind),
-                                            "+ {kind.title()}"
-                                        }
+                                Stack { gap: Space::Xs,
+                                    label { r#for: "{label_input_id}", class: "wf-ed-field-label", "Label" }
+                                    Input {
+                                        id: "{label_input_id}",
+                                        "data-testid": "wf-ed-label-input",
+                                        size: InputSize::Sm,
+                                        disabled: inspector_node.is_none(),
+                                        value: label_draft,
+                                        oninput: move |ev: FormEvent| label_draft.set(ev.value()),
                                     }
                                 }
-                            }
-                            div { class: "wf-ed-control-group", role: "group", aria_label: "Edit history and snapshot",
-                                span { class: "wf-ed-group-label", "Actions" }
-                                Inline { gap: Space::Xs, wrap: true,
-                                    Button {
-                                        "data-testid": "wf-ed-undo",
-                                        r#type: ButtonType::Button,
-                                        size: ButtonSize::Sm,
-                                        variant: ButtonVariant::Outline,
-                                        disabled: !can_undo,
-                                        onclick: move |_| undo_action.call(()),
-                                        "Undo"
-                                    }
-                                    Button {
-                                        "data-testid": "wf-ed-redo",
-                                        r#type: ButtonType::Button,
-                                        size: ButtonSize::Sm,
-                                        variant: ButtonVariant::Outline,
-                                        disabled: !can_redo,
-                                        onclick: move |_| redo_action.call(()),
-                                        "Redo"
-                                    }
-                                    Button {
-                                        "data-testid": "wf-ed-delete",
-                                        r#type: ButtonType::Button,
-                                        size: ButtonSize::Sm,
-                                        variant: ButtonVariant::Danger,
-                                        disabled: !has_selection,
-                                        onclick: move |_| delete_selected.call(()),
-                                        "Delete selected"
-                                    }
-                                    Button {
-                                        "data-testid": "wf-ed-reset",
-                                        r#type: ButtonType::Button,
-                                        size: ButtonSize::Sm,
-                                        variant: ButtonVariant::Ghost,
-                                        onclick: move |_| reset_action.call(()),
-                                        "Reset"
-                                    }
-                                    Button {
-                                        "data-testid": "wf-ed-snapshot-export",
-                                        r#type: ButtonType::Button,
-                                        size: ButtonSize::Sm,
-                                        variant: ButtonVariant::Secondary,
-                                        onclick: move |_| export_snapshot.call(()),
-                                        "Export JSON"
-                                    }
-                                    Button {
-                                        "data-testid": "wf-ed-snapshot-load",
-                                        r#type: ButtonType::Button,
-                                        size: ButtonSize::Sm,
-                                        variant: ButtonVariant::Accent,
-                                        onclick: move |_| load_snapshot.call(()),
-                                        "Load JSON"
-                                    }
-                                    Button {
-                                        "data-testid": "wf-ed-snapshot-invalid",
-                                        r#type: ButtonType::Button,
-                                        size: ButtonSize::Sm,
-                                        variant: ButtonVariant::Outline,
-                                        onclick: move |_| load_invalid_sample.call(()),
-                                        "Test Invalid"
-                                    }
-                                }
-                            }
-                        }
-
-                        if let Some(err) = error_msg() {
-                            Alert {
-                                "data-testid": "wf-ed-error",
-                                variant: AlertVariant::Danger,
-                                AlertBody {
-                                    AlertTitle { "Workflow validation error" }
-                                    AlertDescription { "{err}" }
-                                }
-                            }
-                        }
-
-                        div {
-                            class: "wf-ed-live-status",
-                            "data-testid": "wf-ed-live-status",
-                            role: "status",
-                            aria_live: "polite",
-                            "{live_status}"
-                        }
-
-                        // Workspace: canvas + inspector sidebar
-                        div { class: "wf-ed-workspace",
-                            div {
-                                class: "wf-ed-canvas",
-                                "data-slot": "workflow-editor-canvas",
-                                "data-testid": "wf-ed-canvas",
-                                tabindex: "0",
-                                role: "region",
-                                aria_label: "Workflow graph canvas. Use [ and ] to select nodes, arrow keys to nudge, C to connect, E to edit label, Delete to remove.",
-                                div {
-                                    class: "wf-ed-stage",
-                                    style: "width:{CANVAS_WIDTH}px;height:{CANVAS_HEIGHT}px;",
-                                    svg {
-                                        class: "wf-ed-edges",
-                                        width: "{CANVAS_WIDTH}",
-                                        height: "{CANVAS_HEIGHT}",
-                                        view_box: "0 0 {CANVAS_WIDTH} {CANVAS_HEIGHT}",
-                                        "aria-hidden": "true",
-                                        "focusable": "false",
-                                        for edge in rendered_edges {
-                                            path {
-                                                key: "{edge.id}",
-                                                class: if edge.selected { "wf-ed-edge is-selected" } else { "wf-ed-edge" },
-                                                "data-slot": "workflow-editor-edge",
-                                                "data-edge-id": "{edge.id}",
-                                                "data-from": "{edge.from}",
-                                                "data-to": "{edge.to}",
-                                                d: "{edge.path}",
-                                            }
-                                        }
-                                    }
-
-                                    for node in rendered_nodes {
-                                        WorkflowNodeCard {
-                                            key: "{node.id}",
-                                            node,
-                                            on_pointer_down: on_node_pointer_down,
-                                            on_select: on_node_select,
-                                            on_port_activate,
-                                        }
-                                    }
-                                }
-                            }
-
-                            aside { class: "wf-ed-sidebar", aria_label: "Node inspector and connections",
-                                // Inspector card
-                                Card { variant: CardVariant::Cream, size: CardSize::Sm,
-                                    CardHeader {
-                                        CardTitle { "Inspector" }
-                                        CardDescription {
-                                            if let Some(node) = inspector_node {
-                                                "Editing {node.id} ({node.kind.title()})"
-                                            } else {
-                                                "Select a node to edit its label and description."
-                                            }
-                                        }
-                                    }
-                                    CardContent {
-                                        Stack { gap: Space::Sm,
-                                            Stack { gap: Space::Xs,
-                                                label { r#for: "wf-ed-label-input", class: "wf-ed-field-label", "Label" }
-                                                Input {
-                                                    id: "wf-ed-label-input",
-                                                    "data-testid": "wf-ed-label-input",
-                                                    size: InputSize::Sm,
-                                                    disabled: inspector_node.is_none(),
-                                                    value: label_draft,
-                                                    oninput: move |ev: FormEvent| label_draft.set(ev.value()),
-                                                }
-                                            }
-                                            Stack { gap: Space::Xs,
-                                                label { r#for: "wf-ed-desc-input", class: "wf-ed-field-label", "Description" }
-                                                Textarea {
-                                                    id: "wf-ed-desc-input",
-                                                    "data-testid": "wf-ed-desc-input",
-                                                    rows: "3",
-                                                    disabled: inspector_node.is_none(),
-                                                    value: desc_draft,
-                                                    oninput: move |ev: FormEvent| desc_draft.set(ev.value()),
-                                                }
-                                            }
-                                            Button {
-                                                "data-testid": "wf-ed-apply-inspector",
-                                                r#type: ButtonType::Button,
-                                                size: ButtonSize::Sm,
-                                                variant: ButtonVariant::Accent,
-                                                disabled: inspector_node.is_none(),
-                                                onclick: move |_| apply_inspector.call(()),
-                                                "Apply changes"
-                                            }
-                                        }
-                                    }
-                                }
-
-                                // Keyboard connect panel
-                                Card { variant: CardVariant::Default, size: CardSize::Sm,
-                                    CardHeader {
-                                        CardTitle { "Connect ports" }
-                                        CardDescription { "Keyboard-accessible typed edge builder." }
-                                    }
-                                    CardContent {
-                                        Stack { gap: Space::Sm,
-                                            Stack { gap: Space::Xs,
-                                                label { r#for: "wf-ed-connect-source", class: "wf-ed-field-label", "Source (out)" }
-                                                select {
-                                                    id: "wf-ed-connect-source",
-                                                    class: "wf-ed-select",
-                                                    "data-testid": "wf-ed-connect-source",
-                                                    value: "{current_src}",
-                                                    onchange: move |ev: FormEvent| connect_source.set(ev.value()),
-                                                    for opt in source_options {
-                                                        option {
-                                                            key: "{opt.value}",
-                                                            value: "{opt.value}",
-                                                            selected: current_src == opt.value,
-                                                            "{opt.text}"
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                            Stack { gap: Space::Xs,
-                                                label { r#for: "wf-ed-connect-target", class: "wf-ed-field-label", "Target (in)" }
-                                                select {
-                                                    id: "wf-ed-connect-target",
-                                                    class: "wf-ed-select",
-                                                    "data-testid": "wf-ed-connect-target",
-                                                    value: "{current_dst}",
-                                                    onchange: move |ev: FormEvent| connect_target.set(ev.value()),
-                                                    for opt in target_options {
-                                                        option {
-                                                            key: "{opt.value}",
-                                                            value: "{opt.value}",
-                                                            selected: current_dst == opt.value,
-                                                            "{opt.text}"
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                            Button {
-                                                "data-testid": "wf-ed-connect-submit",
-                                                r#type: ButtonType::Button,
-                                                size: ButtonSize::Sm,
-                                                variant: ButtonVariant::Secondary,
-                                                disabled: current_src.is_empty() || current_dst.is_empty(),
-                                                onclick: move |_| {
-                                                    apply_connect.call((
-                                                        connect_source.peek().clone(),
-                                                        connect_target.peek().clone(),
-                                                    ));
-                                                },
-                                                "Connect edge"
-                                            }
-                                        }
-                                    }
-                                }
-
-                                // Accessible edge list
-                                Card { variant: CardVariant::Default, size: CardSize::Sm,
-                                    CardHeader {
-                                        CardTitle { "Edges ({edge_count})" }
-                                        CardDescription { "Select an edge to inspect or delete." }
-                                    }
-                                    CardContent {
-                                        if current_graph.edges.is_empty() {
-                                            p { class: "wf-ed-empty", "No edges yet." }
-                                        } else {
-                                            ul { class: "wf-ed-edge-list",
-                                                for item in rendered_edge_list {
-                                                    EdgeListItemButton {
-                                                        key: "{item.id}",
-                                                        item,
-                                                        on_select: on_edge_select,
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        Separator { decorative: true }
-
-                        // Snapshot JSON panel
-                        Card { variant: CardVariant::Cream, size: CardSize::Sm,
-                            CardHeader {
-                                Inline { justify: Some(LayoutJustify::Between), align: Some(LayoutAlign::Center), gap: Space::Sm, wrap: true,
-                                    CardTitle { "Versioned snapshot JSON" }
-                                    Badge { variant: BadgeVariant::Default, size: BadgeSize::Sm, "schema v{WORKFLOW_SNAPSHOT_VERSION}" }
-                                }
-                                CardDescription { "Malformed JSON, unsupported versions, duplicate IDs, dangling endpoints, type mismatches, and cycles are rejected without altering the current graph." }
-                            }
-                            CardContent {
-                                Stack { gap: Space::Sm,
-                                    label { r#for: "wf-ed-snapshot-json", class: "wf-ed-field-label", "Snapshot payload" }
+                                Stack { gap: Space::Xs,
+                                    label { r#for: "{desc_input_id}", class: "wf-ed-field-label", "Description" }
                                     Textarea {
-                                        id: "wf-ed-snapshot-json",
-                                        class: "wf-ed-snapshot-textarea",
-                                        "data-testid": "wf-ed-snapshot-json",
-                                        rows: "10",
-                                        "spellcheck": "false",
-                                        value: snapshot_draft,
-                                        oninput: move |ev: FormEvent| snapshot_draft.set(ev.value()),
+                                        id: "{desc_input_id}",
+                                        "data-testid": "wf-ed-desc-input",
+                                        rows: "3",
+                                        disabled: inspector_node.is_none(),
+                                        value: desc_draft,
+                                        oninput: move |ev: FormEvent| desc_draft.set(ev.value()),
                                     }
-                                    p { class: "wf-ed-shortcuts",
-                                        "Shortcuts (when focus is outside text fields): 1–5 add nodes · [ / ] select · Arrows move (Shift for 48px) · C connect · E edit label · Delete remove · Ctrl/Cmd+Z undo · Ctrl/Cmd+Shift+Z or Ctrl+Y redo · Esc clear."
+                                }
+                                Button {
+                                    "data-testid": "wf-ed-apply-inspector",
+                                    r#type: ButtonType::Button,
+                                    size: ButtonSize::Sm,
+                                    variant: ButtonVariant::Accent,
+                                    disabled: inspector_node.is_none(),
+                                    onclick: move |_| apply_inspector.call(()),
+                                    "Apply changes"
+                                }
+                            }
+                        }
+                    }
+
+                    // Keyboard connect panel
+                    Card { variant: CardVariant::Default, size: CardSize::Sm,
+                        CardHeader {
+                            CardTitle { "Connect ports" }
+                            CardDescription { "Keyboard-accessible typed edge builder." }
+                        }
+                        CardContent {
+                            Stack { gap: Space::Sm,
+                                Stack { gap: Space::Xs,
+                                    label { r#for: "{connect_src_id}", class: "wf-ed-field-label", "Source (out)" }
+                                    select {
+                                        id: "{connect_src_id}",
+                                        class: "wf-ed-select",
+                                        "data-testid": "wf-ed-connect-source",
+                                        value: "{current_src}",
+                                        onchange: move |ev: FormEvent| connect_source.set(ev.value()),
+                                        for opt in source_options {
+                                            option {
+                                                key: "{opt.value}",
+                                                value: "{opt.value}",
+                                                selected: current_src == opt.value,
+                                                "{opt.text}"
+                                            }
+                                        }
+                                    }
+                                }
+                                Stack { gap: Space::Xs,
+                                    label { r#for: "{connect_dst_id}", class: "wf-ed-field-label", "Target (in)" }
+                                    select {
+                                        id: "{connect_dst_id}",
+                                        class: "wf-ed-select",
+                                        "data-testid": "wf-ed-connect-target",
+                                        value: "{current_dst}",
+                                        onchange: move |ev: FormEvent| connect_target.set(ev.value()),
+                                        for opt in target_options {
+                                            option {
+                                                key: "{opt.value}",
+                                                value: "{opt.value}",
+                                                selected: current_dst == opt.value,
+                                                "{opt.text}"
+                                            }
+                                        }
+                                    }
+                                }
+                                Button {
+                                    "data-testid": "wf-ed-connect-submit",
+                                    r#type: ButtonType::Button,
+                                    size: ButtonSize::Sm,
+                                    variant: ButtonVariant::Secondary,
+                                    disabled: current_src.is_empty() || current_dst.is_empty(),
+                                    onclick: move |_| {
+                                        apply_connect.call((
+                                            connect_source.peek().clone(),
+                                            connect_target.peek().clone(),
+                                        ));
+                                    },
+                                    "Connect edge"
+                                }
+                            }
+                        }
+                    }
+
+                    // Accessible edge list
+                    Card { variant: CardVariant::Default, size: CardSize::Sm,
+                        CardHeader {
+                            CardTitle { "Edges ({edge_count})" }
+                            CardDescription { "Select an edge to inspect or delete." }
+                        }
+                        CardContent {
+                            if current_graph.edges.is_empty() {
+                                p { class: "wf-ed-empty", "No edges yet." }
+                            } else {
+                                ul { class: "wf-ed-edge-list",
+                                    for item in rendered_edge_list {
+                                        EdgeListItemButton {
+                                            key: "{item.id}",
+                                            item,
+                                            on_select: on_edge_select,
+                                        }
                                     }
                                 }
                             }
@@ -1414,7 +1478,38 @@ pub(crate) fn WorkflowEditor() -> Element {
                     }
                 }
             }
-            SiteFooter { compact: true }
+
+            if show_snapshot_panel {
+                Separator { decorative: true }
+
+                // Snapshot JSON panel
+                Card { variant: CardVariant::Cream, size: CardSize::Sm,
+                    CardHeader {
+                        Inline { justify: Some(LayoutJustify::Between), align: Some(LayoutAlign::Center), gap: Space::Sm, wrap: true,
+                            CardTitle { "Versioned snapshot JSON" }
+                            Badge { variant: BadgeVariant::Default, size: BadgeSize::Sm, "schema v{WORKFLOW_SNAPSHOT_VERSION}" }
+                        }
+                        CardDescription { "Malformed JSON, unsupported versions, duplicate IDs, dangling endpoints, type mismatches, and cycles are rejected without altering the current graph." }
+                    }
+                    CardContent {
+                        Stack { gap: Space::Sm,
+                            label { r#for: "{snapshot_input_id}", class: "wf-ed-field-label", "Snapshot payload" }
+                            Textarea {
+                                id: "{snapshot_input_id}",
+                                class: "wf-ed-snapshot-textarea",
+                                "data-testid": "wf-ed-snapshot-json",
+                                rows: "10",
+                                "spellcheck": "false",
+                                value: snapshot_draft,
+                                oninput: move |ev: FormEvent| snapshot_draft.set(ev.value()),
+                            }
+                            p { class: "wf-ed-shortcuts",
+                                "Shortcuts (when focus is outside text fields): 1–5 add nodes · [ / ] select · Arrows move (Shift for 48px) · C connect · E edit label · Delete remove · Ctrl/Cmd+Z undo · Ctrl/Cmd+Shift+Z or Ctrl+Y redo · Esc clear."
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

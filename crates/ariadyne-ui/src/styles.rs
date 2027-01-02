@@ -51,6 +51,14 @@ const WEBGL_BUNDLE: Asset = asset!("/assets/ariadyne-webgl.css", AssetOptions::c
 const GRID_BUNDLE: Asset = asset!("/assets/ariadyne-grid.css", AssetOptions::css());
 #[cfg(all(feature = "grid", feature = "embedded-styles"))]
 const GRID_BUNDLE: Asset = asset!("/assets/ariadyne-grid-embedded.css", AssetOptions::css());
+#[cfg(all(feature = "workflow-editor", not(feature = "embedded-styles")))]
+const WORKFLOW_EDITOR_BUNDLE: Asset =
+    asset!("/assets/ariadyne-workflow-editor.css", AssetOptions::css());
+#[cfg(all(feature = "workflow-editor", feature = "embedded-styles"))]
+const WORKFLOW_EDITOR_BUNDLE: Asset = asset!(
+    "/assets/ariadyne-workflow-editor-embedded.css",
+    AssetOptions::css()
+);
 
 // The bundle names these files, so they keep their names. Nothing in Rust refers to them.
 #[used]
@@ -215,15 +223,30 @@ fn render_base_styles() -> Element {
 #[component]
 pub fn AriadyneStyles() -> Element {
     let base = render_base_styles();
-    #[cfg(not(feature = "grid"))]
+    #[cfg(not(any(feature = "grid", feature = "workflow-editor")))]
     {
         base
     }
-    #[cfg(feature = "grid")]
+    #[cfg(all(feature = "grid", not(feature = "workflow-editor")))]
     {
         rsx! {
             {base}
             document::Stylesheet { href: GRID_BUNDLE }
+        }
+    }
+    #[cfg(all(not(feature = "grid"), feature = "workflow-editor"))]
+    {
+        rsx! {
+            {base}
+            document::Stylesheet { href: WORKFLOW_EDITOR_BUNDLE }
+        }
+    }
+    #[cfg(all(feature = "grid", feature = "workflow-editor"))]
+    {
+        rsx! {
+            {base}
+            document::Stylesheet { href: GRID_BUNDLE }
+            document::Stylesheet { href: WORKFLOW_EDITOR_BUNDLE }
         }
     }
 }

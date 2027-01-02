@@ -249,3 +249,38 @@ fn grid_exports_remain_accessible() {
         sort_grid_rows as fn(&[GridRow], &[GridColumn], Option<&GridSort>) -> Vec<GridRow>,
     );
 }
+
+#[cfg(feature = "workflow-editor")]
+#[test]
+fn workflow_editor_exports_remain_accessible() {
+    use ariadyne_ui::ui::{
+        ConnectionError, INVALID_SNAPSHOT_SAMPLE, MAX_HISTORY_DEPTH, NodeKind, PortDir, PortOption,
+        PortSpec, PortType, SnapshotError, WORKFLOW_SNAPSHOT_VERSION, WorkflowEdge, WorkflowEditor,
+        WorkflowGraph, WorkflowHistory, WorkflowNode, clamp_position, decode_snapshot,
+        edge_bezier_path, encode_snapshot, parse_port_ref, port_anchor_at,
+    };
+
+    let _ = (
+        WorkflowEditor as fn(_) -> dioxus::prelude::Element,
+        std::any::type_name::<WorkflowGraph>(),
+        std::any::type_name::<WorkflowNode>(),
+        std::any::type_name::<WorkflowEdge>(),
+        std::any::type_name::<NodeKind>(),
+        std::any::type_name::<PortDir>(),
+        std::any::type_name::<PortType>(),
+        std::any::type_name::<PortSpec>(),
+        std::any::type_name::<PortOption>(),
+        std::any::type_name::<ConnectionError>(),
+        std::any::type_name::<WorkflowHistory>(),
+        std::any::type_name::<SnapshotError>(),
+        WORKFLOW_SNAPSHOT_VERSION,
+        MAX_HISTORY_DEPTH,
+        INVALID_SNAPSHOT_SAMPLE,
+        encode_snapshot as fn(&WorkflowGraph) -> String,
+        decode_snapshot as fn(&str) -> Result<WorkflowGraph, SnapshotError>,
+        clamp_position as fn(i32, i32) -> (i32, i32),
+        port_anchor_at as fn(&WorkflowNode, (i32, i32), &str) -> Option<(i32, i32)>,
+        edge_bezier_path as fn((i32, i32), (i32, i32)) -> String,
+        parse_port_ref as fn(&str) -> Option<(&str, &str)>,
+    );
+}

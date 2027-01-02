@@ -7,11 +7,11 @@ use super::model::WorkflowGraph;
 use std::collections::VecDeque;
 
 /// Maximum number of snapshots retained in each undo/redo stack.
-pub(crate) const MAX_HISTORY_DEPTH: usize = 100;
+pub const MAX_HISTORY_DEPTH: usize = 100;
 
 /// Bounded undo/redo history for local workflow graph editing.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct WorkflowHistory {
+pub struct WorkflowHistory {
     undo_stack: VecDeque<WorkflowGraph>,
     redo_stack: Vec<WorkflowGraph>,
 }
@@ -19,13 +19,13 @@ pub(crate) struct WorkflowHistory {
 impl WorkflowHistory {
     /// Creates an empty history stack.
     #[must_use]
-    pub(crate) fn new() -> Self {
+    pub fn new() -> Self {
         Self::default()
     }
 
     /// Records `previous` before a mutation, clears the redo branch, and caps undo depth at
     /// [`MAX_HISTORY_DEPTH`].
-    pub(crate) fn push_undo(&mut self, previous: WorkflowGraph) {
+    pub fn push_undo(&mut self, previous: WorkflowGraph) {
         self.redo_stack.clear();
         self.undo_stack.push_back(previous);
         while self.undo_stack.len() > MAX_HISTORY_DEPTH {
@@ -34,7 +34,7 @@ impl WorkflowHistory {
     }
 
     /// Pops the latest undo snapshot while saving `current` onto the redo stack.
-    pub(crate) fn undo(&mut self, current: WorkflowGraph) -> Option<WorkflowGraph> {
+    pub fn undo(&mut self, current: WorkflowGraph) -> Option<WorkflowGraph> {
         let previous = self.undo_stack.pop_back()?;
         self.redo_stack.push(current);
         while self.redo_stack.len() > MAX_HISTORY_DEPTH {
@@ -44,7 +44,7 @@ impl WorkflowHistory {
     }
 
     /// Pops the latest redo snapshot while saving `current` onto the undo stack.
-    pub(crate) fn redo(&mut self, current: WorkflowGraph) -> Option<WorkflowGraph> {
+    pub fn redo(&mut self, current: WorkflowGraph) -> Option<WorkflowGraph> {
         let next = self.redo_stack.pop()?;
         self.undo_stack.push_back(current);
         while self.undo_stack.len() > MAX_HISTORY_DEPTH {
@@ -54,33 +54,32 @@ impl WorkflowHistory {
     }
 
     /// Clears both undo and redo stacks.
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub(crate) fn clear(&mut self) {
+    pub fn clear(&mut self) {
         self.undo_stack.clear();
         self.redo_stack.clear();
     }
 
     /// Number of undo steps currently available.
     #[must_use]
-    pub(crate) fn undo_depth(&self) -> usize {
+    pub fn undo_depth(&self) -> usize {
         self.undo_stack.len()
     }
 
     /// Number of redo steps currently available.
     #[must_use]
-    pub(crate) fn redo_depth(&self) -> usize {
+    pub fn redo_depth(&self) -> usize {
         self.redo_stack.len()
     }
 
     /// Whether at least one undo step is available.
     #[must_use]
-    pub(crate) fn can_undo(&self) -> bool {
+    pub fn can_undo(&self) -> bool {
         !self.undo_stack.is_empty()
     }
 
     /// Whether at least one redo step is available.
     #[must_use]
-    pub(crate) fn can_redo(&self) -> bool {
+    pub fn can_redo(&self) -> bool {
         !self.redo_stack.is_empty()
     }
 }
@@ -88,7 +87,7 @@ impl WorkflowHistory {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::workflow_editor::model::NodeKind;
+    use crate::model::NodeKind;
 
     #[test]
     fn push_undo_redo_and_branch_clear() {

@@ -97,6 +97,7 @@ fn resolve_ui_source_file(repo_root: &Path, slug: &str) -> (String, &'static str
         ("ariadyne-overlays", "overlays"),
         ("ariadyne-charts", "charts"),
         ("ariadyne-grid", "grid"),
+        ("ariadyne-workflow-editor", "workflow-editor"),
         ("ariadyne-effects", "effects"),
         ("ariadyne-webgl", "webgl"),
         ("ariadyne-ui", "primitives"),

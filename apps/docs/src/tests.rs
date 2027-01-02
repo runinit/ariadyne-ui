@@ -89,16 +89,16 @@ fn render_route(path: &str) -> String {
 #[test]
 fn inventory_counts_match_all_ported() {
     assert_eq!(ported_count(), 172);
-    assert_eq!(extension_count(), 28);
+    assert_eq!(extension_count(), 29);
     assert_eq!(block_count(), 8);
-    assert_eq!(total_count(), 200);
-    assert_eq!(done_count(), 200);
+    assert_eq!(total_count(), 201);
+    assert_eq!(done_count(), 201);
     assert_eq!(
         all_entries()
             .iter()
             .filter(|entry| entry.status == ComponentStatus::Done)
             .count(),
-        200
+        201
     );
 }
 
@@ -205,8 +205,8 @@ fn every_component_has_complete_guide_code_and_ssr_example() {
             );
         }
     }
-    assert_eq!(inline, 80);
-    assert_eq!(registered_count, 200);
+    assert_eq!(inline, 81);
+    assert_eq!(registered_count, 201);
 }
 
 #[test]
@@ -339,7 +339,7 @@ fn top_level_routes_render_via_ssr() {
     assert!(landing.contains("widget=shape-playground"));
     assert!(landing.contains("docs-atmosphere"));
     assert!(!landing.contains("widget=atmosphere"));
-    assert!(landing.contains("200"), "landing missing live count");
+    assert!(landing.contains("201"), "landing missing live count");
 
     let getting_started = render_route("/getting-started");
     assert!(
@@ -363,7 +363,7 @@ fn top_level_routes_render_via_ssr() {
 
     let catalog = render_route("/docs");
     assert!(
-        catalog.contains("200 / 200 live"),
+        catalog.contains("201 / 201 live"),
         "catalog missing live badge"
     );
     assert!(catalog.contains("Button"), "catalog missing Button");
@@ -920,6 +920,36 @@ fn phase_11f_wave2_routes_and_search_aliases() {
             search_catalog(query).first().map(|h| h.entry.name),
             Some("editable-grid"),
             "alias `{query}` should rank `editable-grid` first"
+        );
+    }
+
+    let wf_doc_page = render_route("/docs/workflow-editor");
+    for expected in [
+        r#"data-example="workflow-editor""#,
+        r#"data-slot="workflow-editor""#,
+        r#"data-slot="workflow-editor-canvas""#,
+        "docs-install-card",
+        "docs-source-explorer",
+        "crates/ariadyne-workflow-editor/src/ui/workflow_editor.rs",
+        r#"features = [&#34;workflow-editor&#34;]"#,
+        "Primitives + ariadyne-workflow-editor.css",
+    ] {
+        assert!(
+            wf_doc_page.contains(expected),
+            "/docs/workflow-editor missing {expected}"
+        );
+    }
+
+    for query in [
+        "WorkflowEditor",
+        "workflow editor",
+        "graph builder",
+        "node editor",
+    ] {
+        assert_eq!(
+            search_catalog(query).first().map(|h| h.entry.name),
+            Some("workflow-editor"),
+            "alias `{query}` should rank `workflow-editor` first"
         );
     }
 }

@@ -13,7 +13,7 @@ const PUBLIC_API_TEST_PATH = path.join(UI_CRATE, "tests/public_api_surface.rs");
 const INVENTORY_JSON_PATH = path.join(ROOT, "docs/inventory.json");
 const DOCS_INVENTORY_RS_PATH = path.join(ROOT, "apps/docs/src/inventory.rs");
 
-const FEATURE_TIERS = ["primitives", "organisms", "overlays", "charts", "effects", "webgl", "grid"];
+const FEATURE_TIERS = ["primitives", "organisms", "overlays", "charts", "effects", "webgl", "grid", "workflow-editor"];
 
 function readText(filePath) {
   return fs.readFileSync(filePath, "utf8");
@@ -386,7 +386,7 @@ function scanCrateUiModules() {
 
 function resolveTierFromPath(sourcePath) {
   if (!sourcePath) return null;
-  const match = sourcePath.match(/^crates\/ariadyne-([a-z]+)\//);
+  const match = sourcePath.match(/^crates\/ariadyne-([a-z-]+)\//);
   return match ? match[1] : null;
 }
 
@@ -411,11 +411,15 @@ function hasWord(text, name) {
 
 function findTierTest(tierFiles, tier, modName, slug) {
   const snake = modName ?? toSnake(slug);
-  if (tier && tierFiles.has(`${tier}/${snake}`)) {
-    return tierFiles.get(`${tier}/${snake}`);
+  if (tier) {
+    const dir = tier.replaceAll("-", "_");
+    if (tierFiles.has(`${dir}/${snake}`)) {
+      return tierFiles.get(`${dir}/${snake}`);
+    }
   }
   for (const t of FEATURE_TIERS) {
-    if (tierFiles.has(`${t}/${snake}`)) return tierFiles.get(`${t}/${snake}`);
+    const dir = t.replaceAll("-", "_");
+    if (tierFiles.has(`${dir}/${snake}`)) return tierFiles.get(`${dir}/${snake}`);
   }
   return null;
 }

@@ -60,6 +60,10 @@ const SEARCH_ALIASES: &[(&str, &str)] = &[
     ("data grid", "editable-grid"),
     ("spreadsheet", "editable-grid"),
     ("cell editing", "editable-grid"),
+    ("WorkflowEditor", "workflow-editor"),
+    ("workflow editor", "workflow-editor"),
+    ("graph builder", "workflow-editor"),
+    ("node editor", "workflow-editor"),
 ];
 
 /// A ranked search hit returned by [`search_catalog`].

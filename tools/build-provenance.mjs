@@ -230,7 +230,7 @@ function enabledStyles(root, features) {
   const generator = path.join(root, "tools/css.py");
   if (!features?.length || !fs.existsSync(generator)) return null;
   const requiredTiers = ["primitives", "organisms", "overlays", "charts", "effects", "webgl"];
-  const tiers = [...requiredTiers, "grid"];
+  const tiers = [...requiredTiers, "grid", "workflow-editor"];
   const cargo = fs.readFileSync(path.join(root, shared, "Cargo.toml"), "utf8");
   const enabled = new Set(features);
   for (const feature of enabled) {
@@ -244,7 +244,7 @@ function enabledStyles(root, features) {
   if (!mapping) return null;
   const assignments = new Map();
   const seen = new Set();
-  const rest = mapping.replace(/"(\w+)":\s*(?:frozenset\()?\{([^}]*)\}\)?,?/g, (_, tier, stems) => {
+  const rest = mapping.replace(/"([\w-]+)":\s*(?:frozenset\()?\{([^}]*)\}\)?,?/g, (_, tier, stems) => {
     if (!tiers.includes(tier) || seen.has(tier) || stems.replace(/"[\w-]+"|[,\s]/g, "")) return "?";
     seen.add(tier);
     for (const [, stem] of stems.matchAll(/"([\w-]+)"/g)) {
@@ -261,7 +261,9 @@ function enabledStyles(root, features) {
     if (!name.startsWith(`${shared}/`)) return true;
     const asset = name.match(/\/assets\/ariadyne(?:-([\w-]+))?\.css$/);
     if (asset) {
-      const key = asset[1] === "grid-embedded" ? "grid" : asset[1];
+      const key = asset[1]?.endsWith("-embedded")
+        ? asset[1].slice(0, -"-embedded".length)
+        : asset[1];
       return enabled.has(key);
     }
     const style = name.match(/\/styles\/([\w-]+)(?:\.base)?\.css$/);

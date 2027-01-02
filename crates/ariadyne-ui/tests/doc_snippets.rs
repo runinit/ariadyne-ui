@@ -1467,3 +1467,30 @@ fn editable_grid_snippet_compiles_and_renders() {
         ],
     );
 }
+
+#[cfg(feature = "workflow-editor")]
+#[test]
+fn workflow_editor_snippet_compiles_and_renders() {
+    use ariadyne_ui::ui::{WorkflowEditor, WorkflowGraph};
+
+    let html = common::render(|| {
+        let mut last_node_count = use_signal(|| WorkflowGraph::sample().nodes.len());
+        rsx! {
+            WorkflowEditor {
+                initial_graph: WorkflowGraph::sample(),
+                on_change: move |next: WorkflowGraph| last_node_count.set(next.nodes.len()),
+            }
+            p { "Nodes: {last_node_count}" }
+        }
+    });
+    assert_has(
+        &html,
+        &[
+            r#"data-slot="workflow-editor""#,
+            r#"data-slot="workflow-editor-canvas""#,
+            r#"data-slot="workflow-editor-node""#,
+            r#"role="status""#,
+            "Nodes: 4",
+        ],
+    );
+}

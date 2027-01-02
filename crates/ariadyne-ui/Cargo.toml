@@ -23,6 +23,7 @@ charts = ["primitives", "overlays", "dep:ariadyne-charts"]
 effects = ["primitives", "dep:ariadyne-effects"]
 webgl = ["primitives", "overlays", "effects", "dep:ariadyne-webgl"]
 grid = ["primitives", "dep:ariadyne-grid"]
+workflow-editor = ["primitives", "dep:ariadyne-workflow-editor"]
 full = ["core", "overlays", "charts", "effects", "webgl"]
 embedded-styles = []
 morph-metrics = ["ariadyne-foundation/morph-metrics"]
@@ -36,6 +37,7 @@ ariadyne-effects = { workspace = true, optional = true }
 ariadyne-charts = { workspace = true, optional = true }
 ariadyne-grid = { workspace = true, optional = true }
 ariadyne-webgl = { workspace = true, optional = true }
+ariadyne-workflow-editor = { workspace = true, optional = true }
 dioxus = { workspace = true, features = ["lib"] }
 js-sys.workspace = true
 serde_json.workspace = true
@@ -167,3 +169,7 @@ required-features = ["webgl"]
 [[test]]
 name = "tier_grid"
 required-features = ["grid"]
+
+[[test]]
+name = "tier_workflow_editor"
+required-features = ["workflow-editor"]

@@ -425,7 +425,7 @@ echo "$1-end" >> trace
   };
   const events = run();
   assert.equal(events[0], "export");
-  assert.equal(events.filter(line => line === "test-start:2").length, 6);
+  assert.equal(events.filter(line => line === "test-start:2").length, 7);
   assert.ok(events.includes("check-start:1"));
   for (const failure of ["test", "check"]) {
     const trace = run(failure);

@@ -130,7 +130,7 @@ jobs:
           shared-key: tiers-native
       - name: Clippy across native feature tiers
         run: |
-          for tier in primitives organisms core overlays charts effects webgl grid; do
+          for tier in primitives organisms core overlays charts effects webgl grid workflow-editor; do
             cargo clippy -p ariadyne-ui --all-targets --no-default-features --features "$tier" --locked -- -D warnings
           done
 
@@ -146,7 +146,7 @@ jobs:
           shared-key: doc-snippets
       - name: Compile-check RSX doc snippets
         run: |
-          for tier in primitives core overlays charts grid; do
+          for tier in primitives core overlays charts grid workflow-editor; do
             cargo test -p ariadyne-ui --test doc_snippets --no-default-features --features "$tier" --locked
           done
           cargo test -p ariadyne-ui --test doc_snippets --all-features --locked
@@ -179,7 +179,7 @@ jobs:
           shared-key: tiers-wasm
       - name: Clippy across wasm32 feature tiers
         run: |
-          for tier in primitives organisms core overlays charts effects webgl grid; do
+          for tier in primitives organisms core overlays charts effects webgl grid workflow-editor; do
             cargo clippy -p ariadyne-ui --target wasm32-unknown-unknown --target-dir target/wasm-check --no-default-features --features "$tier" --locked -- -D warnings
           done
 

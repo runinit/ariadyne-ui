@@ -18,7 +18,7 @@ mirror *CMD:
 check-features:
     #!/usr/bin/env bash
     set -euo pipefail
-    tiers=(primitives organisms core overlays charts effects webgl grid)
+    tiers=(primitives organisms core overlays charts effects webgl grid workflow-editor)
     # Clip `--lib` plus the integration tests newly enabled at each tier so
     # primitives-only test binaries are not re-clipped seven times across native tiers.
     declare -A native_targets=(
@@ -30,6 +30,7 @@ check-features:
         [effects]="--lib --test tier_effects --test public_api_surface"
         [webgl]="--lib --test tier_webgl --test public_api_surface"
         [grid]="--lib --test tier_grid --test doc_snippets --test public_api_surface"
+        [workflow-editor]="--lib --test tier_workflow_editor --test doc_snippets --test public_api_surface"
     )
     # Cap each concurrent branch to half of available CPUs (respecting explicit overrides).
     export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-$(( ($(nproc 2>/dev/null || echo 4) + 1) / 2 ))}"

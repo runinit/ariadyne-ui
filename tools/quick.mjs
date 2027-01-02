@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 const repo = fileURLToPath(new URL("../", import.meta.url));
 const crate = path.join(repo, "crates/ariadyne-ui");
 const read = (name) => readFileSync(path.join(crate, name), "utf8");
-const tiers = ["primitives", "organisms", "core", "overlays", "charts", "effects", "webgl", "grid"];
+const tiers = ["primitives", "organisms", "core", "overlays", "charts", "effects", "webgl", "grid", "workflow-editor"];
 const usage = "node tools/quick.mjs [--no-wasm] <component-or-module> [filter ...] [-- --nocapture] | --list";
 const started = performance.now();
 
@@ -28,8 +28,9 @@ function targets() {
     const file = block.match(/^path\s*=\s*"([^"]+)"/m)?.[1] ?? `tests/${name}.rs`;
     if (!existsSync(path.join(crate, file))) continue;
     result.set(name, { tier, test: name });
-    if (name === `tier_${tier}`) {
-      for (const file of readdirSync(path.join(crate, "tests/tiers", tier))) {
+    const tierDir = tier.replaceAll("-", "_");
+    if (name === `tier_${tierDir}`) {
+      for (const file of readdirSync(path.join(crate, "tests/tiers", tierDir))) {
         if (file.endsWith(".rs") && file !== "mod.rs" && file !== "common.rs") {
           const component = path.basename(file, ".rs");
           result.set(component, { tier, test: name, group: component });

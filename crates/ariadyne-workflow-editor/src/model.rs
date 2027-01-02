@@ -4,28 +4,28 @@
 use std::{collections::BTreeSet, error::Error, fmt};
 
 /// Logical width of the scrollable editor canvas in CSS pixels.
-pub(crate) const CANVAS_WIDTH: i32 = 1400;
+pub const CANVAS_WIDTH: i32 = 1400;
 /// Logical height of the scrollable editor canvas in CSS pixels.
-pub(crate) const CANVAS_HEIGHT: i32 = 760;
+pub const CANVAS_HEIGHT: i32 = 760;
 /// Fixed visual width of a workflow node card in CSS pixels.
-pub(crate) const NODE_WIDTH: i32 = 220;
+pub const NODE_WIDTH: i32 = 220;
 /// Approximate visual height of a workflow node card used for clamping inside canvas bounds.
-pub(crate) const NODE_HEIGHT: i32 = 148;
+pub const NODE_HEIGHT: i32 = 148;
 /// Maximum permitted node `x` coordinate.
-pub(crate) const MAX_NODE_X: i32 = CANVAS_WIDTH - NODE_WIDTH;
+pub const MAX_NODE_X: i32 = CANVAS_WIDTH - NODE_WIDTH;
 /// Maximum permitted node `y` coordinate.
-pub(crate) const MAX_NODE_Y: i32 = CANVAS_HEIGHT - NODE_HEIGHT;
+pub const MAX_NODE_Y: i32 = CANVAS_HEIGHT - NODE_HEIGHT;
 /// Vertical offset from a node's top edge to the vertical center of its first port row.
 ///
 /// Matches `.wf-ed-node-header` (`--s-10` = 40px) + `.wf-ed-node-ports` top padding (`--s-2` = 8px)
 /// + half of a port row (`--s-8` / 2 = 16px).
-pub(crate) const PORT_TOP_OFFSET: i32 = 64;
+pub const PORT_TOP_OFFSET: i32 = 64;
 /// Vertical pitch between consecutive port rows of the same direction (`--s-8` = 32px).
-pub(crate) const PORT_ROW_HEIGHT: i32 = 32;
+pub const PORT_ROW_HEIGHT: i32 = 32;
 
 /// Typed category of a workflow node.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum NodeKind {
+pub enum NodeKind {
     /// Entry event source node.
     Trigger,
     /// Payload transformation node accepting either a trigger event or an existing data record.
@@ -40,7 +40,7 @@ pub(crate) enum NodeKind {
 
 impl NodeKind {
     /// Ordered list of all supported node kinds for palette rendering.
-    pub(crate) const ALL: [Self; 5] = [
+    pub const ALL: [Self; 5] = [
         Self::Trigger,
         Self::Transform,
         Self::Condition,
@@ -50,7 +50,7 @@ impl NodeKind {
 
     /// Stable lowercase identifier emitted in JSON snapshots and `data-node-kind`.
     #[must_use]
-    pub(crate) const fn as_str(self) -> &'static str {
+    pub const fn as_str(self) -> &'static str {
         match self {
             Self::Trigger => "trigger",
             Self::Transform => "transform",
@@ -62,7 +62,7 @@ impl NodeKind {
 
     /// Parses a lowercase node kind token.
     #[must_use]
-    pub(crate) fn parse(raw: &str) -> Option<Self> {
+    pub fn parse(raw: &str) -> Option<Self> {
         match raw {
             "trigger" => Some(Self::Trigger),
             "transform" => Some(Self::Transform),
@@ -75,7 +75,7 @@ impl NodeKind {
 
     /// Short display title for palette buttons and node headers.
     #[must_use]
-    pub(crate) const fn title(self) -> &'static str {
+    pub const fn title(self) -> &'static str {
         match self {
             Self::Trigger => "Trigger",
             Self::Transform => "Transform",
@@ -87,7 +87,7 @@ impl NodeKind {
 
     /// Default label assigned when a node of this kind is added from the palette.
     #[must_use]
-    pub(crate) const fn default_label(self) -> &'static str {
+    pub const fn default_label(self) -> &'static str {
         match self {
             Self::Trigger => "Webhook Trigger",
             Self::Transform => "Map Fields",
@@ -99,7 +99,7 @@ impl NodeKind {
 
     /// Default description assigned when a node of this kind is added from the palette.
     #[must_use]
-    pub(crate) const fn default_description(self) -> &'static str {
+    pub const fn default_description(self) -> &'static str {
         match self {
             Self::Trigger => "Starts the graph when an incoming event arrives.",
             Self::Transform => "Reshapes an event or record into a normalized record.",
@@ -111,7 +111,7 @@ impl NodeKind {
 
     /// Default typed port contract for a newly created node of this kind.
     #[must_use]
-    pub(crate) fn default_ports(self) -> Vec<PortSpec> {
+    pub fn default_ports(self) -> Vec<PortSpec> {
         match self {
             Self::Trigger => vec![PortSpec::new(
                 "event",
@@ -149,7 +149,7 @@ impl NodeKind {
 
 /// Signal flow direction of a port on a workflow node.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum PortDir {
+pub enum PortDir {
     /// Accepts incoming edges.
     In,
     /// Emits outgoing edges.
@@ -159,7 +159,7 @@ pub(crate) enum PortDir {
 impl PortDir {
     /// Stable lowercase token used in `data-port-dir` and JSON snapshots.
     #[must_use]
-    pub(crate) const fn as_str(self) -> &'static str {
+    pub const fn as_str(self) -> &'static str {
         match self {
             Self::In => "in",
             Self::Out => "out",
@@ -168,7 +168,7 @@ impl PortDir {
 
     /// Parses a lowercase direction token.
     #[must_use]
-    pub(crate) fn parse(raw: &str) -> Option<Self> {
+    pub fn parse(raw: &str) -> Option<Self> {
         match raw {
             "in" => Some(Self::In),
             "out" => Some(Self::Out),
@@ -179,7 +179,7 @@ impl PortDir {
 
 /// Strict data contract carried across a workflow edge.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum PortType {
+pub enum PortType {
     /// Raw event emitted by a trigger node.
     TriggerEvent,
     /// Structured data record emitted by a transform node.
@@ -193,7 +193,7 @@ pub(crate) enum PortType {
 impl PortType {
     /// Stable lowercase kebab-case token used in `data-port-type` and JSON snapshots.
     #[must_use]
-    pub(crate) const fn as_str(self) -> &'static str {
+    pub const fn as_str(self) -> &'static str {
         match self {
             Self::TriggerEvent => "trigger-event",
             Self::DataRecord => "data-record",
@@ -204,7 +204,7 @@ impl PortType {
 
     /// Parses a lowercase kebab-case port type token.
     #[must_use]
-    pub(crate) fn parse(raw: &str) -> Option<Self> {
+    pub fn parse(raw: &str) -> Option<Self> {
         match raw {
             "trigger-event" => Some(Self::TriggerEvent),
             "data-record" => Some(Self::DataRecord),
@@ -216,7 +216,7 @@ impl PortType {
 
     /// Human-readable contract name for accessibility and error messages.
     #[must_use]
-    pub(crate) const fn label(self) -> &'static str {
+    pub const fn label(self) -> &'static str {
         match self {
             Self::TriggerEvent => "TriggerEvent",
             Self::DataRecord => "DataRecord",
@@ -228,21 +228,21 @@ impl PortType {
 
 /// Definition of a single input or output port owned by a [`WorkflowNode`].
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct PortSpec {
+pub struct PortSpec {
     /// Identifier unique within the owning node.
-    pub(crate) id: String,
+    pub id: String,
     /// Human-readable label shown inside the node card.
-    pub(crate) label: String,
+    pub label: String,
     /// Input or output direction.
-    pub(crate) dir: PortDir,
+    pub dir: PortDir,
     /// Typed payload contract required to match across an edge.
-    pub(crate) port_type: PortType,
+    pub port_type: PortType,
 }
 
 impl PortSpec {
     /// Constructs a new [`PortSpec`].
     #[must_use]
-    pub(crate) fn new(id: &str, label: &str, dir: PortDir, port_type: PortType) -> Self {
+    pub fn new(id: &str, label: &str, dir: PortDir, port_type: PortType) -> Self {
         Self {
             id: id.to_string(),
             label: label.to_string(),
@@ -254,64 +254,64 @@ impl PortSpec {
 
 /// A single node in the local automation graph.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct WorkflowNode {
+pub struct WorkflowNode {
     /// Stable identifier (for example `node-1`).
-    pub(crate) id: String,
+    pub id: String,
     /// Typed node category.
-    pub(crate) kind: NodeKind,
+    pub kind: NodeKind,
     /// Short editable title.
-    pub(crate) label: String,
+    pub label: String,
     /// Longer editable description.
-    pub(crate) description: String,
+    pub description: String,
     /// Clamped horizontal position on the canvas in pixels.
-    pub(crate) x: i32,
+    pub x: i32,
     /// Clamped vertical position on the canvas in pixels.
-    pub(crate) y: i32,
+    pub y: i32,
     /// Ordered list of ports owned by this node.
-    pub(crate) ports: Vec<PortSpec>,
+    pub ports: Vec<PortSpec>,
 }
 
 impl WorkflowNode {
     /// Finds a port on this node by its local port identifier.
     #[must_use]
-    pub(crate) fn port(&self, port_id: &str) -> Option<&PortSpec> {
+    pub fn port(&self, port_id: &str) -> Option<&PortSpec> {
         self.ports.iter().find(|port| port.id == port_id)
     }
 
     /// Returns the first output port on this node, if any.
     #[must_use]
-    pub(crate) fn first_output_port(&self) -> Option<&PortSpec> {
+    pub fn first_output_port(&self) -> Option<&PortSpec> {
         self.ports.iter().find(|port| port.dir == PortDir::Out)
     }
 }
 
 /// Directed typed edge connecting an output port to an input port.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct WorkflowEdge {
+pub struct WorkflowEdge {
     /// Stable identifier (for example `edge-1`).
-    pub(crate) id: String,
+    pub id: String,
     /// Source node identifier.
-    pub(crate) from_node: String,
+    pub from_node: String,
     /// Source output port identifier on `from_node`.
-    pub(crate) from_port: String,
+    pub from_port: String,
     /// Target node identifier.
-    pub(crate) to_node: String,
+    pub to_node: String,
     /// Target input port identifier on `to_node`.
-    pub(crate) to_port: String,
+    pub to_port: String,
 }
 
 /// Flattened port choice for keyboard connection `<select>` menus.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct PortOption {
+pub struct PortOption {
     /// Encoded `"{node_id}:{port_id}"` option value.
-    pub(crate) value: String,
+    pub value: String,
     /// Human-readable option text.
-    pub(crate) text: String,
+    pub text: String,
 }
 
 /// Validation failure returned when adding or verifying a directed edge.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum ConnectionError {
+pub enum ConnectionError {
     /// Referenced node ID does not exist in the graph.
     MissingNode(String),
     /// Referenced port ID does not exist on the node.
@@ -414,15 +414,15 @@ impl Error for ConnectionError {}
 
 /// Directed acyclic workflow graph with monotonically advancing stable ID counters.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct WorkflowGraph {
+pub struct WorkflowGraph {
     /// Ordered nodes on the canvas.
-    pub(crate) nodes: Vec<WorkflowNode>,
+    pub nodes: Vec<WorkflowNode>,
     /// Ordered directed edges between node ports.
-    pub(crate) edges: Vec<WorkflowEdge>,
+    pub edges: Vec<WorkflowEdge>,
     /// Next sequence number allocated for `node-{seq}`.
-    pub(crate) next_node_seq: u64,
+    pub next_node_seq: u64,
     /// Next sequence number allocated for `edge-{seq}`.
-    pub(crate) next_edge_seq: u64,
+    pub next_edge_seq: u64,
 }
 
 impl Default for WorkflowGraph {
@@ -434,7 +434,7 @@ impl Default for WorkflowGraph {
 impl WorkflowGraph {
     /// Creates an empty graph starting sequence counters at `1`.
     #[must_use]
-    pub(crate) fn new() -> Self {
+    pub fn new() -> Self {
         Self {
             nodes: Vec::new(),
             edges: Vec::new(),
@@ -445,7 +445,7 @@ impl WorkflowGraph {
 
     /// Creates the seeded four-node starter chain (`Trigger -> Transform -> Condition -> Action`).
     #[must_use]
-    pub(crate) fn sample() -> Self {
+    pub fn sample() -> Self {
         let mut graph = Self::new();
         graph.nodes = vec![
             WorkflowNode {
@@ -515,24 +515,23 @@ impl WorkflowGraph {
 
     /// Returns a node reference by ID.
     #[must_use]
-    pub(crate) fn node(&self, id: &str) -> Option<&WorkflowNode> {
+    pub fn node(&self, id: &str) -> Option<&WorkflowNode> {
         self.nodes.iter().find(|node| node.id == id)
     }
 
     /// Returns a mutable node reference by ID.
-    pub(crate) fn node_mut(&mut self, id: &str) -> Option<&mut WorkflowNode> {
+    pub fn node_mut(&mut self, id: &str) -> Option<&mut WorkflowNode> {
         self.nodes.iter_mut().find(|node| node.id == id)
     }
 
     /// Returns an edge reference by ID.
-    #[cfg_attr(not(test), allow(dead_code))]
     #[must_use]
-    pub(crate) fn edge(&self, id: &str) -> Option<&WorkflowEdge> {
+    pub fn edge(&self, id: &str) -> Option<&WorkflowEdge> {
         self.edges.iter().find(|edge| edge.id == id)
     }
 
     /// Appends a new node of `kind` at a non-overlapping staggered position and returns its ID.
-    pub(crate) fn add_node(&mut self, kind: NodeKind) -> String {
+    pub fn add_node(&mut self, kind: NodeKind) -> String {
         let seq = self.next_node_seq;
         self.next_node_seq = self.next_node_seq.saturating_add(1);
         let id = format!("node-{seq}");
@@ -570,7 +569,7 @@ impl WorkflowGraph {
     }
 
     /// Moves `node_id` to `(x, y)` clamped within canvas bounds. Returns `true` if coordinates changed.
-    pub(crate) fn move_node(&mut self, node_id: &str, x: i32, y: i32) -> bool {
+    pub fn move_node(&mut self, node_id: &str, x: i32, y: i32) -> bool {
         let (clamped_x, clamped_y) = clamp_position(x, y);
         let Some(node) = self.node_mut(node_id) else {
             return false;
@@ -584,7 +583,7 @@ impl WorkflowGraph {
     }
 
     /// Nudges `node_id` by `(dx, dy)` using saturating arithmetic and clamping to canvas bounds.
-    pub(crate) fn nudge_node(&mut self, node_id: &str, dx: i32, dy: i32) -> bool {
+    pub fn nudge_node(&mut self, node_id: &str, dx: i32, dy: i32) -> bool {
         let Some(node) = self.node(node_id) else {
             return false;
         };
@@ -594,12 +593,7 @@ impl WorkflowGraph {
     }
 
     /// Updates a node's label and description, rejecting empty labels. Returns `true` if changed.
-    pub(crate) fn update_node_meta(
-        &mut self,
-        node_id: &str,
-        label: &str,
-        description: &str,
-    ) -> bool {
+    pub fn update_node_meta(&mut self, node_id: &str, label: &str, description: &str) -> bool {
         let next_label = label.trim();
         if next_label.is_empty() {
             return false;
@@ -618,7 +612,7 @@ impl WorkflowGraph {
 
     /// Validates whether adding an edge from `from_node:from_port` to `to_node:to_port` preserves
     /// port existence, direction, strict type compatibility, uniqueness, and DAG acyclicity.
-    pub(crate) fn validate_connection(
+    pub fn validate_connection(
         &self,
         from_node: &str,
         from_port: &str,
@@ -713,7 +707,7 @@ impl WorkflowGraph {
     }
 
     /// Validates and appends a new edge, returning its stable edge ID.
-    pub(crate) fn connect(
+    pub fn connect(
         &mut self,
         from_node: &str,
         from_port: &str,
@@ -735,7 +729,7 @@ impl WorkflowGraph {
     }
 
     /// Removes `node_id` and every edge incident to it atomically, returning both for restoration.
-    pub(crate) fn delete_node_atomic(
+    pub fn delete_node_atomic(
         &mut self,
         node_id: &str,
     ) -> Option<(WorkflowNode, Vec<WorkflowEdge>)> {
@@ -756,8 +750,7 @@ impl WorkflowGraph {
 
     /// Restores a previously deleted node and its incident edges preserving exact IDs, labels,
     /// coordinates, and advancing sequence counters past any restored numeric suffixes.
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub(crate) fn restore_node_atomic(&mut self, node: WorkflowNode, edges: Vec<WorkflowEdge>) {
+    pub fn restore_node_atomic(&mut self, node: WorkflowNode, edges: Vec<WorkflowEdge>) {
         if let Some(seq) = numeric_suffix(&node.id, "node-") {
             self.next_node_seq = self.next_node_seq.max(seq.saturating_add(1));
         }
@@ -785,20 +778,20 @@ impl WorkflowGraph {
     }
 
     /// Removes an edge by ID, returning the removed edge when found.
-    pub(crate) fn delete_edge(&mut self, edge_id: &str) -> Option<WorkflowEdge> {
+    pub fn delete_edge(&mut self, edge_id: &str) -> Option<WorkflowEdge> {
         let pos = self.edges.iter().position(|edge| edge.id == edge_id)?;
         Some(self.edges.remove(pos))
     }
 
     /// Returns all output ports formatted for the keyboard connect source `<select>`.
     #[must_use]
-    pub(crate) fn output_port_options(&self) -> Vec<PortOption> {
+    pub fn output_port_options(&self) -> Vec<PortOption> {
         self.port_options_for_dir(PortDir::Out)
     }
 
     /// Returns all input ports formatted for the keyboard connect target `<select>`.
     #[must_use]
-    pub(crate) fn input_port_options(&self) -> Vec<PortOption> {
+    pub fn input_port_options(&self) -> Vec<PortOption> {
         self.port_options_for_dir(PortDir::In)
     }
 
@@ -826,14 +819,14 @@ impl WorkflowGraph {
 
 /// Clamps node coordinates inside `[0, MAX_NODE_X] × [0, MAX_NODE_Y]`.
 #[must_use]
-pub(crate) fn clamp_position(x: i32, y: i32) -> (i32, i32) {
+pub fn clamp_position(x: i32, y: i32) -> (i32, i32) {
     (x.clamp(0, MAX_NODE_X), y.clamp(0, MAX_NODE_Y))
 }
 
 /// Computes the canvas anchor `(x, y)` for a port using an explicit node position override
 /// (used while dragging so SVG edges follow the live preview before history commit).
 #[must_use]
-pub(crate) fn port_anchor_at(
+pub fn port_anchor_at(
     node: &WorkflowNode,
     node_xy: (i32, i32),
     port_id: &str,
@@ -854,7 +847,7 @@ pub(crate) fn port_anchor_at(
 
 /// Builds a horizontal cubic Bezier SVG path string between two port anchor coordinates.
 #[must_use]
-pub(crate) fn edge_bezier_path(from: (i32, i32), to: (i32, i32)) -> String {
+pub fn edge_bezier_path(from: (i32, i32), to: (i32, i32)) -> String {
     let dx = (to.0 - from.0).abs();
     let tension = (dx / 2).clamp(48, 180);
     let c1x = from.0 + tension;
@@ -867,7 +860,7 @@ pub(crate) fn edge_bezier_path(from: (i32, i32), to: (i32, i32)) -> String {
 
 /// Splits an encoded `"{node_id}:{port_id}"` port reference into its node and port segments.
 #[must_use]
-pub(crate) fn parse_port_ref(raw: &str) -> Option<(&str, &str)> {
+pub fn parse_port_ref(raw: &str) -> Option<(&str, &str)> {
     let (node_id, port_id) = raw.split_once(':')?;
     if node_id.is_empty() || port_id.is_empty() || port_id.contains(':') {
         return None;

@@ -82,8 +82,9 @@ TIER_STEMS = {
         "glyph-sculpture", "sculpture-orbit", "shape-scene", "glass-sculpture",
     }),
     "grid": frozenset({"editable-grid"}),
+    "workflow-editor": frozenset({"workflow-editor"}),
 }
-OPT_IN_TIERS = frozenset({"grid"})
+OPT_IN_TIERS = frozenset({"grid", "workflow-editor"})
 
 
 BASE_SCOPE = '@scope (:root, [data-slot="theme-scope"], [data-slot="toast"])'

@@ -25,3 +25,5 @@ pub use ariadyne_overlays::ui::*;
 pub use ariadyne_primitives::ui::*;
 #[cfg(feature = "webgl")]
 pub use ariadyne_webgl::ui::*;
+#[cfg(feature = "workflow-editor")]
+pub use ariadyne_workflow_editor::ui::*;

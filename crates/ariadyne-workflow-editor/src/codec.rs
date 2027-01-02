@@ -11,10 +11,10 @@ use serde_json::{Map, Value};
 use std::{collections::BTreeSet, error::Error, fmt};
 
 /// Current schema version emitted by [`encode_snapshot`] and required by [`decode_snapshot`].
-pub(crate) const WORKFLOW_SNAPSHOT_VERSION: u32 = 1;
+pub const WORKFLOW_SNAPSHOT_VERSION: u32 = 1;
 
 /// Deterministic invalid snapshot sample loaded by the "Test Invalid Snapshot" control.
-pub(crate) const INVALID_SNAPSHOT_SAMPLE: &str = r#"{
+pub const INVALID_SNAPSHOT_SAMPLE: &str = r#"{
   "version": 99,
   "next_node_seq": 1,
   "next_edge_seq": 1,
@@ -34,7 +34,7 @@ pub(crate) const INVALID_SNAPSHOT_SAMPLE: &str = r#"{
 
 /// Strict validation error returned when decoding a workflow snapshot payload.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum SnapshotError {
+pub enum SnapshotError {
     /// Input was not syntactically valid JSON.
     InvalidJson(String),
     /// Root JSON value was not an object.
@@ -118,7 +118,7 @@ impl Error for SnapshotError {}
 
 /// Serializes `graph` into a deterministic pretty-printed version 1 JSON snapshot.
 #[must_use]
-pub(crate) fn encode_snapshot(graph: &WorkflowGraph) -> String {
+pub fn encode_snapshot(graph: &WorkflowGraph) -> String {
     let mut root = Map::new();
     root.insert(
         "version".to_string(),
@@ -145,7 +145,7 @@ pub(crate) fn encode_snapshot(graph: &WorkflowGraph) -> String {
 }
 
 /// Parses and strictly validates a version 1 JSON workflow snapshot.
-pub(crate) fn decode_snapshot(json: &str) -> Result<WorkflowGraph, SnapshotError> {
+pub fn decode_snapshot(json: &str) -> Result<WorkflowGraph, SnapshotError> {
     let value = serde_json::from_str::<Value>(json)
         .map_err(|err| SnapshotError::InvalidJson(err.to_string()))?;
     let root = value.as_object().ok_or(SnapshotError::NonObjectPayload)?;

@@ -496,6 +496,7 @@ fn css_bundle_for_feature(feature: &str) -> &'static str {
         "effects" => "Primitives + ariadyne-effects.css",
         "webgl" => "Primitives + overlays + effects + ariadyne-webgl.css",
         "grid" => "Primitives + ariadyne-grid.css",
+        "workflow-editor" => "Primitives + ariadyne-workflow-editor.css",
         _ => "ariadyne.css",
     }
 }

@@ -32,6 +32,8 @@ const ALL_BUNDLES = [
   "ariadyne-webgl.css",
   "ariadyne-grid.css",
   "ariadyne-grid-embedded.css",
+  "ariadyne-workflow-editor.css",
+  "ariadyne-workflow-editor-embedded.css",
   "ariadyne-embedded.css",
   "ariadyne-primitives-embedded.css",
 ];
@@ -43,6 +45,8 @@ const TIERS_WITH_BASE_CSS = new Set([
   "ariadyne-charts.css",
   "ariadyne-grid.css",
   "ariadyne-grid-embedded.css",
+  "ariadyne-workflow-editor.css",
+  "ariadyne-workflow-editor-embedded.css",
   "ariadyne-embedded.css",
   "ariadyne-primitives-embedded.css",
 ]);
@@ -50,6 +54,7 @@ const EMBEDDED_BUNDLES = [
   "ariadyne-embedded.css",
   "ariadyne-primitives-embedded.css",
   "ariadyne-grid-embedded.css",
+  "ariadyne-workflow-editor-embedded.css",
 ];
 const ALLOWED_UNSCOPED_EMBEDDED = new Set([
   ':where([data-ariadyne-root], [data-slot="theme-scope"], [data-slot="toast"])',
