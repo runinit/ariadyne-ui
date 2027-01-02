@@ -181,6 +181,28 @@
   --wf-edge: color-mix(in oklab, var(--v-brand) 58%, var(--v-border));
 }
 
+.v-node:is([data-node-shape-style="organic"], [data-node-shape-style="brutalist"]) {
+  --mfill: color-mix(in oklab, var(--wf-wash) 40%, var(--v-paper));
+  background: var(--mfill);
+}
+
+.v-node:is([data-node-shape-style="organic"], [data-node-shape-style="brutalist"]) .v-node__header {
+  background: transparent;
+  border-bottom-color: transparent;
+}
+
+.v-node:is([data-node-shape-style="organic"], [data-node-shape-style="brutalist"]) .v-node__header::after {
+  background: color-mix(in oklab, var(--wf-edge) 42%, transparent);
+}
+
+.v-node:is([data-node-shape-style="organic"], [data-node-shape-style="brutalist"]) .v-node__meta {
+  border-top-color: transparent;
+}
+
+.v-node:is([data-node-shape-style="organic"], [data-node-shape-style="brutalist"]) .v-node__watermark {
+  opacity: 0.11;
+}
+
 .v-node.is-selected {
   --mstroke: var(--sel-edge);
   border-color: var(--sel-edge);
@@ -378,6 +400,14 @@
 
 :root[data-mode="dark"] .v-node[data-node-kind="notify"] {
   --wf-wash: color-mix(in oklab, var(--v-pink-soft) 72%, var(--v-beige));
+}
+
+:root[data-mode="dark"] .v-node:is([data-node-shape-style="organic"], [data-node-shape-style="brutalist"]) {
+  --mfill: color-mix(in oklab, var(--wf-wash) 52%, var(--v-paper));
+}
+
+:root[data-mode="dark"] .v-node:is([data-node-shape-style="organic"], [data-node-shape-style="brutalist"]) .v-node__watermark {
+  opacity: 0.16;
 }
 
 /* Quiet / reduced motion / hidden tab pauses */

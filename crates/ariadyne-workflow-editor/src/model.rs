@@ -23,6 +23,54 @@ pub const PORT_TOP_OFFSET: i32 = 64;
 /// Vertical pitch between consecutive port rows of the same direction (`--s-8` = 32px).
 pub const PORT_ROW_HEIGHT: i32 = 32;
 
+/// Visual silhouette preset applied to workflow editor node containers.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum NodeShapeStyle {
+    /// Soft per-kind rounded cards with tinted header bands.
+    Rounded,
+    /// Subtle sculpted organic silhouettes per node kind (default).
+    #[default]
+    Organic,
+    /// Sharp-angled architectural and brutalist silhouettes per node kind.
+    Brutalist,
+}
+
+impl NodeShapeStyle {
+    /// Ordered list of all node shape presets for toolbar rendering.
+    pub const ALL: [Self; 3] = [Self::Rounded, Self::Organic, Self::Brutalist];
+
+    /// Stable lowercase identifier emitted in `data-node-shape-style`.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Rounded => "rounded",
+            Self::Organic => "organic",
+            Self::Brutalist => "brutalist",
+        }
+    }
+
+    /// Parses a lowercase node shape preset token.
+    #[must_use]
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "rounded" => Some(Self::Rounded),
+            "organic" => Some(Self::Organic),
+            "brutalist" => Some(Self::Brutalist),
+            _ => None,
+        }
+    }
+
+    /// Short display label shown in the toolbar selector.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Rounded => "Rounded",
+            Self::Organic => "Organic",
+            Self::Brutalist => "Brutalist",
+        }
+    }
+}
+
 /// Typed category of a workflow node.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum NodeKind {
@@ -1006,5 +1054,16 @@ mod tests {
         assert_eq!(parse_port_ref("node-1:a:b"), None);
         assert_eq!(numeric_suffix("node-42", "node-"), Some(42));
         assert_eq!(numeric_suffix("node-abc", "node-"), None);
+    }
+
+    #[test]
+    fn node_shape_style_round_trips_and_has_labels() {
+        assert_eq!(NodeShapeStyle::default(), NodeShapeStyle::Organic);
+        assert_eq!(NodeShapeStyle::ALL.len(), 3);
+        for style in NodeShapeStyle::ALL {
+            assert_eq!(NodeShapeStyle::parse(style.as_str()), Some(style));
+            assert!(!style.label().is_empty());
+        }
+        assert_eq!(NodeShapeStyle::parse("unknown"), None);
     }
 }

@@ -6,8 +6,8 @@ use crate::{
     codec::{INVALID_SNAPSHOT_SAMPLE, WORKFLOW_SNAPSHOT_VERSION, decode_snapshot, encode_snapshot},
     history::WorkflowHistory,
     model::{
-        CANVAS_HEIGHT, CANVAS_WIDTH, NodeKind, PortDir, PortType, WorkflowGraph, WorkflowNode,
-        edge_bezier_path, parse_port_ref, port_anchor_at,
+        CANVAS_HEIGHT, CANVAS_WIDTH, NodeKind, NodeShapeStyle, PortDir, PortType, WorkflowGraph,
+        WorkflowNode, edge_bezier_path, parse_port_ref, port_anchor_at,
     },
 };
 use ariadyne_foundation::{
@@ -77,12 +77,19 @@ struct RenderedPort {
     compatible: Option<bool>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct NodeSilhouette {
+    name: &'static str,
+    custom_path: Option<&'static str>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct RenderedNode {
     id: String,
     kind_str: &'static str,
     kind_title: &'static str,
     shape: ShapeName,
+    silhouette: Option<NodeSilhouette>,
     lobes: &'static str,
     asym: &'static str,
     label: String,
@@ -129,6 +136,64 @@ fn node_shape(kind: NodeKind) -> ShapeName {
         NodeKind::Condition => ShapeName::CloverSoft,
         NodeKind::Action => ShapeName::SeedWing,
         NodeKind::Notify => ShapeName::Cloud3,
+    }
+}
+
+fn node_silhouette(kind: NodeKind, style: NodeShapeStyle) -> Option<NodeSilhouette> {
+    match style {
+        NodeShapeStyle::Rounded => None,
+        NodeShapeStyle::Organic => Some(match kind {
+            NodeKind::Trigger => NodeSilhouette {
+                name: "tv-bezel",
+                custom_path: Some(
+                    "M12 4 C36 0 64 0 88 4 C96 6 100 18 100 50 C100 82 96 94 88 96 C64 100 36 100 12 96 C4 94 0 82 0 50 C0 18 4 6 12 4 Z",
+                ),
+            },
+            NodeKind::Transform => NodeSilhouette {
+                name: "folder-tab",
+                custom_path: Some(
+                    "M0 14 Q0 0 12 0 L52 0 Q58 0 62 7 Q65 11 71 11 L90 11 Q100 11 100 24 L100 86 Q100 100 90 100 L10 100 Q0 100 0 86 Z",
+                ),
+            },
+            NodeKind::Condition => NodeSilhouette {
+                name: "cushion",
+                custom_path: None,
+            },
+            NodeKind::Action => NodeSilhouette {
+                name: "scroll-bracket",
+                custom_path: Some(
+                    "M10 0 L90 0 A10 14 0 0 0 100 14 L100 86 A10 14 0 0 0 90 100 L10 100 A10 14 0 0 0 0 86 L0 14 A10 14 0 0 0 10 0 Z",
+                ),
+            },
+            NodeKind::Notify => NodeSilhouette {
+                name: "scalloped-square",
+                custom_path: None,
+            },
+        }),
+        NodeShapeStyle::Brutalist => Some(match kind {
+            NodeKind::Trigger => NodeSilhouette {
+                name: "monolith-chamfer",
+                custom_path: Some("M9 0 L91 0 L100 16 L100 84 L91 100 L9 100 L0 84 L0 16 Z"),
+            },
+            NodeKind::Transform => NodeSilhouette {
+                name: "folder-tab-sharp",
+                custom_path: Some("M0 0 L54 0 L62 11 L100 11 L100 100 L0 100 Z"),
+            },
+            NodeKind::Condition => NodeSilhouette {
+                name: "clipped-lozenge",
+                custom_path: Some("M10 0 L90 0 L100 50 L90 100 L10 100 L0 50 Z"),
+            },
+            NodeKind::Action => NodeSilhouette {
+                name: "notch-ticket",
+                custom_path: Some(
+                    "M0 14 L8 14 L8 0 L92 0 L92 14 L100 14 L100 86 L92 86 L92 100 L8 100 L8 86 L0 86 Z",
+                ),
+            },
+            NodeKind::Notify => NodeSilhouette {
+                name: "bunker-arch",
+                custom_path: Some("M11 0 L89 0 L100 28 L100 100 L0 100 L0 28 Z"),
+            },
+        }),
     }
 }
 
@@ -242,6 +307,7 @@ fn render_nodes(
     dragging_node: Option<&str>,
     selected_node: &Option<String>,
     pending_port: &Option<(String, String)>,
+    node_shapes: NodeShapeStyle,
 ) -> Vec<RenderedNode> {
     graph
         .nodes
@@ -287,6 +353,7 @@ fn render_nodes(
                 kind_str: node.kind.as_str(),
                 kind_title: node.kind.title(),
                 shape: node_shape(node.kind),
+                silhouette: node_silhouette(node.kind, node_shapes),
                 lobes,
                 asym,
                 label: node.label.clone(),
@@ -421,6 +488,7 @@ fn WorkflowPortButton(
 #[component]
 fn WorkflowNodeCard(
     node: RenderedNode,
+    node_shapes: NodeShapeStyle,
     on_pointer_down: EventHandler<(String, PointerEvent)>,
     on_select: EventHandler<String>,
     on_port_activate: EventHandler<(String, String, PortDir)>,
@@ -456,13 +524,17 @@ fn WorkflowNodeCard(
             "data-testid": "wf-ed-node-{node.id}",
             "data-node-id": "{node.id}",
             "data-node-kind": "{node.kind_str}",
+            "data-node-shape-style": "{node_shapes.as_str()}",
             "data-selected": "{selected_str}",
             "data-dragging": "{dragging_str}",
             "data-has-compatible-port": node.has_compatible_port.then_some("true"),
             "data-state": "{node_state}",
             "data-morph": "both",
             "data-tier": "card",
-            "data-r": "css",
+            "data-r": node.silhouette.is_none().then_some("css"),
+            "data-shape": node.silhouette.map(|s| s.name),
+            "data-shape-path": node.silhouette.and_then(|s| s.custom_path),
+            "data-shape-fit": node.silhouette.is_some().then_some("fill"),
             "data-sw": node.selected.then_some("2.5"),
             "data-lobes": "{node.lobes}",
             "data-asym": "{node.asym}",
@@ -675,6 +747,9 @@ pub fn WorkflowEditor(
     /// Whether to display the JSON snapshot panel and Export/Load/Test Invalid toolbar buttons.
     #[props(default = true)]
     show_snapshot_panel: bool,
+    /// Initial node silhouette style preset (`Organic` by default; switchable live in the toolbar).
+    #[props(default)]
+    initial_node_shapes: NodeShapeStyle,
     /// Accessible label for the interactive graph canvas region.
     #[props(into, default)]
     aria_label: Option<String>,
@@ -710,6 +785,7 @@ pub fn WorkflowEditor(
     let mut selected_edge = use_signal(|| None::<String>);
     let mut pending_port = use_signal(|| None::<(String, String)>);
     let mut canvas_pattern = use_signal(|| PatternBackgroundVariant::Dots);
+    let mut node_shapes = use_signal(|| initial_node_shapes);
     let mut inspector_open = use_signal(|| true);
     let mut connect_source = use_signal(|| {
         seed_graph
@@ -1360,6 +1436,7 @@ pub fn WorkflowEditor(
     let current_src = connect_source();
     let current_dst = connect_target();
     let current_pattern = canvas_pattern();
+    let current_node_shapes = node_shapes();
     let current_inspector_open = inspector_open();
     let current_snapshot_text = snapshot_draft();
     let source_options = source_options();
@@ -1512,6 +1589,25 @@ pub fn WorkflowEditor(
                             }
                         }
                     }
+                    ButtonGroup {
+                        class: "v-workflow__shape-group",
+                        "data-testid": "wf-ed-node-shapes",
+                        aria_label: "Node shapes",
+                        value: Some(current_node_shapes.as_str().to_string()),
+                        on_value_change: move |next: Option<String>| {
+                            if let Some(parsed) = next.as_deref().and_then(NodeShapeStyle::parse) {
+                                node_shapes.set(parsed);
+                            }
+                        },
+                        for style in NodeShapeStyle::ALL {
+                            ButtonGroupItem {
+                                key: "{style.as_str()}",
+                                "data-testid": "wf-ed-shape-{style.as_str()}",
+                                value: style.as_str(),
+                                "{style.label()}"
+                            }
+                        }
+                    }
                     ToolbarToggle {
                         class: "v-workflow__inspector-toggle",
                         "data-testid": "wf-ed-inspector-toggle",
@@ -1591,6 +1687,7 @@ pub fn WorkflowEditor(
                     selected_edge,
                     pending_port,
                     canvas_pattern: current_pattern,
+                    node_shapes: current_node_shapes,
                     canvas_aria_label,
                     on_pointer_down: on_node_pointer_down,
                     on_select: on_node_select,
@@ -1816,6 +1913,7 @@ fn WorkflowCanvas(
     selected_edge: Signal<Option<String>>,
     pending_port: Signal<Option<(String, String)>>,
     canvas_pattern: PatternBackgroundVariant,
+    node_shapes: NodeShapeStyle,
     canvas_aria_label: String,
     on_pointer_down: EventHandler<(String, PointerEvent)>,
     on_select: EventHandler<String>,
@@ -1851,6 +1949,7 @@ fn WorkflowCanvas(
         current_dragging.as_deref(),
         &current_selected_node,
         &current_pending,
+        node_shapes,
     );
     drop(current_index);
     drop(current_graph);
@@ -1860,6 +1959,7 @@ fn WorkflowCanvas(
             class: "v-workflow__canvas",
             "data-slot": "workflow-editor-canvas",
             "data-testid": "wf-ed-canvas",
+            "data-node-shape-style": "{node_shapes.as_str()}",
             "data-motion-quiet": if quiet { "true" } else { "false" },
             "data-connecting": if current_pending.is_some() { "true" } else { "false" },
             tabindex: "0",
@@ -1931,6 +2031,7 @@ fn WorkflowCanvas(
                     WorkflowNodeCard {
                         key: "{node.id}",
                         node,
+                        node_shapes,
                         on_pointer_down,
                         on_select,
                         on_port_activate,

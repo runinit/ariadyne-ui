@@ -2,8 +2,8 @@
 
 use crate::common::render;
 use ariadyne_ui::ui::{
-    ConnectionError, NodeKind, SnapshotError, WORKFLOW_SNAPSHOT_VERSION, WorkflowEditor,
-    WorkflowGraph, WorkflowHistory, decode_snapshot, encode_snapshot,
+    ConnectionError, NodeKind, NodeShapeStyle, SnapshotError, WORKFLOW_SNAPSHOT_VERSION,
+    WorkflowEditor, WorkflowGraph, WorkflowHistory, decode_snapshot, encode_snapshot,
 };
 use dioxus::prelude::*;
 
@@ -166,4 +166,56 @@ fn workflow_editor_facade_model_codec_and_history_round_trip() {
         decode_snapshot(r#"{"version": 99}"#),
         Err(SnapshotError::UnsupportedVersion(Some(99)))
     ));
+}
+
+#[test]
+fn node_shape_style_option_emits_expected_morph_attributes() {
+    let organic = render(|| rsx! { WorkflowEditor {} });
+    assert_contains_all(
+        &organic,
+        &[
+            r#"data-testid="wf-ed-node-shapes""#,
+            r#"data-node-shape-style="organic""#,
+            r#"data-shape="tv-bezel""#,
+            r#"data-shape="folder-tab""#,
+            r#"data-shape="cushion""#,
+            r#"data-shape="scroll-bracket""#,
+            r#"data-shape-fit="fill""#,
+        ],
+    );
+
+    let brutalist = render(|| {
+        rsx! {
+            WorkflowEditor {
+                initial_node_shapes: NodeShapeStyle::Brutalist,
+            }
+        }
+    });
+    assert_contains_all(
+        &brutalist,
+        &[
+            r#"data-node-shape-style="brutalist""#,
+            r#"data-shape="monolith-chamfer""#,
+            r#"data-shape="folder-tab-sharp""#,
+            r#"data-shape="clipped-lozenge""#,
+            r#"data-shape="notch-ticket""#,
+            r#"data-shape-fit="fill""#,
+        ],
+    );
+
+    let rounded = render(|| {
+        rsx! {
+            WorkflowEditor {
+                initial_node_shapes: NodeShapeStyle::Rounded,
+            }
+        }
+    });
+    assert_contains_all(
+        &rounded,
+        &[r#"data-node-shape-style="rounded""#, r#"data-r="css""#],
+    );
+    assert!(
+        !rounded.contains(r#"data-shape-fit="fill""#),
+        "rounded mode must not set data-shape-fit=\"fill\""
+    );
 }

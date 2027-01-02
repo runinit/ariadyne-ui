@@ -16,6 +16,7 @@ static WORKFLOW_EDITOR_GUIDE: ComponentGuide = ComponentGuide {
         "Enable the opt-in `workflow-editor` Cargo feature (`default-features = false, features = [\"workflow-editor\"]`) so minimal and core consumers pay zero compile or Wasm cost.",
         "Pass `initial_graph` for uncontrolled local editing or `graph: Signal<WorkflowGraph>` for application-owned state; subscribe to `on_change` to observe every committed mutation.",
         "Set `show_header: false` and `show_snapshot_panel: false` when embedding the interactive canvas and inspector inside an existing application workspace.",
+        "Use `initial_node_shapes` (`NodeShapeStyle::Rounded`, `Organic`, or `Brutalist`) to choose the starting node silhouette family; users can switch presets live from the studio toolbar.",
         "The codec uses manual `serde_json::Value` parsing (`WORKFLOW_SNAPSHOT_VERSION = 1`) and rejects unknown versions, duplicate IDs, dangling endpoints, type mismatches, and cycles without mutating the active graph.",
     ],
     accessibility: &[
@@ -30,6 +31,7 @@ static WORKFLOW_EDITOR_GUIDE: ComponentGuide = ComponentGuide {
         "WorkflowNode",
         "WorkflowEdge",
         "NodeKind",
+        "NodeShapeStyle",
         "PortDir",
         "PortType",
         "PortSpec",
@@ -74,7 +76,7 @@ pub(crate) fn render(name: &str, config: &PreviewConfig, compact: bool) -> Eleme
 pub(crate) fn code(_name: &str, config: &PreviewConfig) -> String {
     let embedded = config.variant == "embedded";
     format!(
-        r#"use ariadyne_ui::ui::{{WorkflowEditor, WorkflowGraph}};
+        r#"use ariadyne_ui::ui::{{WorkflowEditor, WorkflowGraph, NodeShapeStyle}};
 use dioxus::prelude::*;
 
 #[component]
@@ -83,6 +85,7 @@ pub fn WorkflowEditorExample() -> Element {{
     rsx! {{
         WorkflowEditor {{
             initial_graph: WorkflowGraph::sample(),
+            initial_node_shapes: NodeShapeStyle::Organic,
             show_header: {show_chrome},
             show_snapshot_panel: {show_chrome},
             on_change: move |next: WorkflowGraph| node_count.set(next.nodes.len()),

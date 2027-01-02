@@ -48,7 +48,7 @@
 }
 .v-workflow__toolbar .v-toolbar__group {
   flex-wrap: wrap;
-  gap: var(--s-1);
+  gap: var(--s-2);
 }
 .v-workflow__palette-btn {
   gap: var(--s-2);
@@ -65,7 +65,7 @@
   width: 12px;
   height: 12px;
 }
-.v-workflow__pattern-group {
+.v-workflow__pattern-group, .v-workflow__shape-group {
   flex-wrap: wrap;
   max-width: 100%;
 }
@@ -142,6 +142,32 @@
 }
 .v-node[data-node-kind="notify"] {
   border-radius: 24px;
+}
+.v-node:is([data-node-shape-style="organic"], [data-node-shape-style="brutalist"]) .v-node__select, .v-node:is([data-node-shape-style="organic"], [data-node-shape-style="brutalist"]) .v-node__meta {
+  padding-inline: var(--s-4);
+}
+.v-node:is([data-node-shape-style="organic"], [data-node-shape-style="brutalist"]) .v-node__watermark {
+  inset-inline-end: 14px;
+  inset-block-end: 10px;
+  width: 52px;
+  height: 52px;
+}
+.v-node:is([data-node-shape-style="organic"], [data-node-shape-style="brutalist"]) .v-node__header::after {
+  content: "";
+  position: absolute;
+  inset-inline: 20px;
+  inset-block-end: 0;
+  height: 1px;
+  pointer-events: none;
+}
+.v-node[data-node-shape-style="brutalist"] {
+  border-radius: 0;
+}
+.v-node[data-node-shape-style="brutalist"]:is([data-node-kind="condition"], [data-node-kind="action"]) .v-node__select, .v-node[data-node-shape-style="brutalist"]:is([data-node-kind="condition"], [data-node-kind="action"]) .v-node__meta {
+  padding-inline: var(--s-6);
+}
+.v-node[data-node-shape-style="brutalist"] .v-node__crest, .v-node[data-node-shape-style="brutalist"] .v-node__port-socket {
+  border-radius: 4px;
 }
 .v-node__backdrop {
   position: absolute;
@@ -529,6 +555,23 @@
   --wf-accent: var(--v-brand);
   --wf-edge: color-mix(in oklab, var(--v-brand) 58%, var(--v-border));
 }
+.v-node:is([data-node-shape-style="organic"], [data-node-shape-style="brutalist"]) {
+  --mfill: color-mix(in oklab, var(--wf-wash) 40%, var(--v-paper));
+  background: var(--mfill);
+}
+.v-node:is([data-node-shape-style="organic"], [data-node-shape-style="brutalist"]) .v-node__header {
+  background: transparent;
+  border-bottom-color: transparent;
+}
+.v-node:is([data-node-shape-style="organic"], [data-node-shape-style="brutalist"]) .v-node__header::after {
+  background: color-mix(in oklab, var(--wf-edge) 42%, transparent);
+}
+.v-node:is([data-node-shape-style="organic"], [data-node-shape-style="brutalist"]) .v-node__meta {
+  border-top-color: transparent;
+}
+.v-node:is([data-node-shape-style="organic"], [data-node-shape-style="brutalist"]) .v-node__watermark {
+  opacity: 0.11;
+}
 .v-node.is-selected {
   --mstroke: var(--sel-edge);
   border-color: var(--sel-edge);
@@ -710,6 +753,12 @@
 }
 :scope[data-mode="dark"] .v-node[data-node-kind="notify"] {
   --wf-wash: color-mix(in oklab, var(--v-pink-soft) 72%, var(--v-beige));
+}
+:scope[data-mode="dark"] .v-node:is([data-node-shape-style="organic"], [data-node-shape-style="brutalist"]) {
+  --mfill: color-mix(in oklab, var(--wf-wash) 52%, var(--v-paper));
+}
+:scope[data-mode="dark"] .v-node:is([data-node-shape-style="organic"], [data-node-shape-style="brutalist"]) .v-node__watermark {
+  opacity: 0.16;
 }
 }
 @scope ([data-ariadyne-root], [data-slot="theme-scope"], [data-slot="toast"]) {

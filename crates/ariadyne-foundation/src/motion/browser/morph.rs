@@ -49,7 +49,7 @@ const STATE: [&str; 11] = [
     "data-appearance",
 ];
 /// Attributes that tune one host.
-const TUNING: [&str; 14] = [
+const TUNING: [&str; 16] = [
     "data-motion",
     "data-tier",
     "data-reach",
@@ -61,6 +61,8 @@ const TUNING: [&str; 14] = [
     "data-spread",
     "data-r",
     "data-shape",
+    "data-shape-fit",
+    "data-shape-path",
     "data-sw",
     "data-dash",
     "data-colors",
@@ -975,22 +977,33 @@ fn surface_fill_cached(el: &Element, cache: &mut Vec<(Element, Option<String>)>)
     surface_fill_from_color(&background)
 }
 
-/// A host's own silhouette, or `None` if there is no shape of that name.
-fn shape(name: &str, w: f64, h: f64, step: f64) -> Option<crate::motion::geometry::Rim> {
-    let shape = shapes::find(name)?;
-    let raw = shape.points().or_else(|| {
-        let path: web_sys::SvgPathElement =
-            dom::svg("path", &[("d", &shape.path())])?.dyn_into().ok()?;
-        let length = f64::from(path.get_total_length());
-        let at = |i: usize| {
-            path.get_point_at_length((length * i as f64 / shapes::RAW as f64) as f32)
-                .ok()
-        };
-        (0..shapes::RAW)
-            .map(|i| at(i).map(|p| (f64::from(p.x()), f64::from(p.y()))))
-            .collect()
-    })?;
-    Some(shapes::fit(&raw, w, h, step))
+fn sample_svg_path(d: &str) -> Option<Vec<(f64, f64)>> {
+    let path: web_sys::SvgPathElement = dom::svg("path", &[("d", d)])?.dyn_into().ok()?;
+    let length = f64::from(path.get_total_length());
+    let at = |i: usize| {
+        path.get_point_at_length((length * i as f64 / shapes::RAW as f64) as f32)
+            .ok()
+    };
+    (0..shapes::RAW)
+        .map(|i| at(i).map(|p| (f64::from(p.x()), f64::from(p.y()))))
+        .collect()
+}
+
+/// A host's own silhouette, or `None` if there is no valid shape or path configured.
+fn shape(el: &HtmlElement, w: f64, h: f64, step: f64) -> Option<crate::motion::geometry::Rim> {
+    let data = el.dataset();
+    let raw = if let Some(custom) = data.get("shapePath").filter(|d| !d.is_empty()) {
+        sample_svg_path(&custom)?
+    } else {
+        let name = data.get("shape").filter(|n| !n.is_empty())?;
+        let found = shapes::find(&name)?;
+        found.points().or_else(|| sample_svg_path(&found.path()))?
+    };
+    if data.get("shapeFit").as_deref() == Some("fill") {
+        Some(shapes::fit_box(&raw, w, h, step))
+    } else {
+        Some(shapes::fit(&raw, w, h, step))
+    }
 }
 
 fn signature(el: &HtmlElement, mut structural: Vec<Option<String>>) -> String {
@@ -2195,6 +2208,7 @@ impl Live {
         self.corner_fresh.set(false);
         self.body(host, |body| {
             body.bounds = initial.bounds;
+            (body.w, body.h) = (0.0, 0.0);
             self.apply_resize(
                 host,
                 body,
@@ -2409,10 +2423,7 @@ impl Live {
             }),
         };
         let quality = cfg.quality.max(1.0);
-        let named = el
-            .dataset()
-            .get("shape")
-            .and_then(|name| shape(&name, w, h, quality * 0.7));
+        let named = shape(el, w, h, quality * 0.7);
         body.base = named.unwrap_or_else(|| rim(w, h, radius, quality));
         let pad = padding(&body.tier, &cfg, w, h);
         let (width, height) = (w + 2.0 * pad, h + 2.0 * pad);
