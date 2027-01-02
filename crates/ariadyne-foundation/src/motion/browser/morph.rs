@@ -615,16 +615,23 @@ fn watch_page() -> Option<Environment> {
     // thousands of per-ancestor MutationObservers.
     let ancestors = Mutations::new(|records| {
         let mut rebuild_targets: Vec<Element> = Vec::new();
+        let mut morph_targets: Vec<Element> = Vec::new();
         let mut sync_targets: Vec<Element> = Vec::new();
         for record in &records {
             let Some(target) = record.target().and_then(|t| t.dyn_into::<Element>().ok()) else {
                 continue;
             };
-            if target.child_element_count() == 0 {
+            let attr = record.attribute_name();
+            if attr.as_deref() != Some("data-morph") && target.child_element_count() == 0 {
                 continue;
             }
-            match record.attribute_name().as_deref() {
-                Some("data-motion" | "hidden" | "data-morph") => {
+            match attr.as_deref() {
+                Some("data-morph") => {
+                    if !morph_targets.contains(&target) {
+                        morph_targets.push(target);
+                    }
+                }
+                Some("data-motion" | "hidden") => {
                     if !rebuild_targets.contains(&target) {
                         rebuild_targets.push(target);
                     }
@@ -646,15 +653,18 @@ fn watch_page() -> Option<Environment> {
                 _ => {}
             }
         }
-        if rebuild_targets.is_empty() && sync_targets.is_empty() {
+        if rebuild_targets.is_empty() && morph_targets.is_empty() && sync_targets.is_empty() {
             return;
         }
         let mut to_sync = Vec::new();
         for host in hosts() {
             let host_el: &Element = host.el.as_ref();
-            if rebuild_targets
+            if morph_targets
                 .iter()
-                .any(|t| *t != *host_el && t.contains(Some(host_el)))
+                .any(|t| *t == *host_el || t.contains(Some(host_el)))
+                || rebuild_targets
+                    .iter()
+                    .any(|t| *t != *host_el && t.contains(Some(host_el)))
             {
                 schedule_rebuild(&host);
             } else if sync_targets
@@ -1060,10 +1070,17 @@ pub struct Host {
     guards: RefCell<Guards>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum WatchMode {
+    DormantLight,
+    DormantShadow,
+    Full,
+}
+
 #[derive(Default)]
 struct Guards {
     attributes: Option<Mutations>,
-    full_watch: Option<bool>,
+    watch_mode: Option<WatchMode>,
 }
 
 /// Lets an element morph for as long as the host is kept.
@@ -1095,7 +1112,7 @@ pub fn mount(el: HtmlElement, category: MorphCategory) -> Rc<Host> {
         }
     });
     schedule_rebuild(&host);
-    host.watch();
+    host.update_watch();
     host
 }
 
@@ -1239,9 +1256,9 @@ fn retune_hosts() {
 }
 
 impl Host {
-    fn watch(self: &Rc<Self>) {
+    fn make_attributes_observer(self: &Rc<Self>) -> Option<Mutations> {
         let attributes_host = Rc::downgrade(self);
-        let attributes = Mutations::new(move |records| {
+        Mutations::new(move |records| {
             let Some(host) = attributes_host.upgrade() else {
                 return;
             };
@@ -1267,27 +1284,47 @@ impl Host {
             } else if saw_child_list {
                 host.repair();
             }
-        });
-        self.guards.borrow_mut().attributes = attributes;
-        self.update_watch();
+        })
     }
 
-    // Dormant hosts still need to see an explicit opt-in, including in a shadow tree.
-    fn update_watch(&self) -> bool {
+    // Dormant light-DOM hosts piggyback on `watch_page()`'s document `data-morph` observer so
+    // inactive controls allocate zero per-host MutationObservers.
+    fn update_watch(self: &Rc<Self>) -> bool {
         let full = !self.inactive();
+        let mode = if full {
+            WatchMode::Full
+        } else if dom::root().is_some_and(|root| root.contains(Some(self.el.as_ref()))) {
+            WatchMode::DormantLight
+        } else {
+            WatchMode::DormantShadow
+        };
         let mut guards = self.guards.borrow_mut();
-        if guards.full_watch.replace(full) != Some(full)
-            && let Some(attributes) = &guards.attributes
-        {
-            if full {
-                let names: Vec<_> = ["class", "style", "data-morph"]
-                    .into_iter()
-                    .chain(TUNING)
-                    .chain(STATE)
-                    .collect();
-                attributes.attributes_and_children(&self.el, &names);
-            } else {
-                attributes.attributes(&self.el, &["data-morph"]);
+        if guards.watch_mode.replace(mode) != Some(mode) {
+            match mode {
+                WatchMode::DormantLight => {
+                    guards.attributes = None;
+                }
+                WatchMode::DormantShadow => {
+                    if guards.attributes.is_none() {
+                        guards.attributes = self.make_attributes_observer();
+                    }
+                    if let Some(attributes) = &guards.attributes {
+                        attributes.attributes(&self.el, &["data-morph"]);
+                    }
+                }
+                WatchMode::Full => {
+                    if guards.attributes.is_none() {
+                        guards.attributes = self.make_attributes_observer();
+                    }
+                    if let Some(attributes) = &guards.attributes {
+                        let names: Vec<_> = ["class", "style", "data-morph"]
+                            .into_iter()
+                            .chain(TUNING)
+                            .chain(STATE)
+                            .collect();
+                        attributes.attributes_and_children(&self.el, &names);
+                    }
+                }
             }
         }
         full
@@ -1343,7 +1380,7 @@ impl Host {
         }
     }
 
-    fn finish_rebuild(&self, corner: Option<String>) {
+    fn finish_rebuild(self: &Rc<Self>, corner: Option<String>) {
         self.relevant_style.replace(relevant_style_text(&self.el));
         let corner = corner.unwrap_or_else(|| self.corner.borrow().clone());
         let parts = self.structural_inputs(&corner);
