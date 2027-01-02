@@ -46,6 +46,7 @@
 - Create callbacks with `use_callback`, not inside the render body.
 - In Dioxus 0.7 `rsx!`, do not place `let` bindings directly inside `if` branches (hoist them above `rsx!`). Inside `Fn` closures such as `use_loop`, copy a `CopyValue` handle into a local `let mut slot = val;` before mutating it. Placing `key:` on a non-first sibling inside a `for` loop triggers `-D deprecated`; wrap sibling nodes in `div { key: ..., style: "display:contents" }`.
 - Keep hidden helper spans inside `display: contents` children of flex containers positioned out of flow (`VISUALLY_HIDDEN_STYLE` / `position: absolute`) so they do not shift siblings by the flex `gap`. Write animated viewport `ResizeObserver` dimensions directly to DOM CSS custom properties instead of a reactive `Signal`, and track exiting panels synchronously (`CopyValue` + tick) to avoid destroy-then-remount thrash.
+- Gate opt-in Cargo feature stylesheets in `AriadyneStyles` (and minimal-consumer `rsx!`) with compile-time `#[cfg(...)]` arms rather than runtime `if cfg!(feature = ...)` inside `rsx!`, so disabled opt-in features do not emit dynamic slot overhead in minimal Wasm bundles.
 
 ## Motion and browser code
 
@@ -54,6 +55,7 @@
 - **Start from the element.** `use_behaviour(|el| ..)` gives an `onmounted` handler and keeps what the closure returns until the component is gone.
 - **Call back into Dioxus through a `Callback`.** A listener or timer of our own runs outside the runtime, where signals cannot be written.
 - **Read pointer positions with `dom::position`.** `web-sys` cuts `clientX` to an integer and browsers do not.
+- **Attach drag listeners synchronously in `onpointerdown`.** Pointer-drag and range-selection controls (such as `EditableDataGrid` and `WorkflowEditor`) must register window `pointermove`/`pointerup`/`pointercancel` `dom::listen` guards synchronously inside `onpointerdown` (keeping cleanup in `use_effect` and `use_drop`) so fast clicks never race async `use_effect` setup, and must guard `pointerenter` drag extensions with `(pe.buttons() & 1) != 0` against synthetic events triggered by layout shifts.
 - **Own what you start.** Listeners, observers, timers and frames are held by a guard that releases them on drop. No `Closure::forget`. For `document.fonts.ready`, use `dom::on_fonts_ready` or `dom::on_fonts_ready_guard` instead of per-mount `Closure`s.
 - **One frame loop.** Register with it and stop when settled. Animated values go straight to the DOM; writing a signal every frame re-renders every frame.
 - **Reduced motion, Motion Off and hidden tabs** end in the final state at once. Nothing loops offscreen.
