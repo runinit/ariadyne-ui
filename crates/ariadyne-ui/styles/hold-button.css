@@ -1,5 +1,18 @@
-.v-hold-button__fill { transition: width var(--t-micro) linear; }
-.v-hold-button[data-hold-state="holding"] { cursor: progress; }
-.v-hold-button[data-hold-state="completed"] .v-hold-button__fill { width: 100%; }
+[dir="rtl"] .v-hold-button__fill { transform-origin: right center; }
+.v-hold-button { transition: transform var(--t-micro) var(--enter), background-color var(--t-micro) var(--enter), color var(--t-micro) var(--enter); }
+.v-hold-button__fill { transition: transform var(--t-micro) linear; }
+.v-hold-button[data-hold-state="holding"] { cursor: progress; transform: scale(0.985); }
+.v-hold-button[data-hold-state="completed"] .v-hold-button__fill { transform: scaleX(1); }
+.v-hold-button[data-motion-quiet="true"],
+.v-hold-button[data-motion-quiet="true"] .v-hold-button__fill { transition: none; transform: none; }
+.v-hold-button[data-motion-quiet="true"][data-hold-state="completed"] .v-hold-button__fill { transform: scaleX(1); }
 .v-hold-button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-@media (prefers-reduced-motion: reduce) { .v-hold-button__fill { transition: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .v-hold-button,
+  .v-hold-button__fill { transition: none; }
+  .v-hold-button[data-hold-state="holding"] { transform: none; }
+}
+@media (forced-colors: active) {
+  .v-hold-button__fill { background: Highlight; opacity: 0.35; }
+  .v-hold-button:focus-visible { outline-color: Highlight; }
+}

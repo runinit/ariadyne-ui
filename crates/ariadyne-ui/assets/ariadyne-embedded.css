@@ -3745,20 +3745,22 @@ div[data-slot="field-group"] {
 [data-layout-justify="between"] { justify-content: space-between; }
 [data-layout-justify="around"] { justify-content: space-around; }
 [data-layout-justify="evenly"] { justify-content: space-evenly; }
-.v-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); padding: var(--s-1); min-width: 0; border-radius: var(--r-md); background: var(--v-paper); box-shadow: inset 0 0 0 1px var(--v-border); }
+.v-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); padding: var(--s-1); min-width: 0; border-radius: var(--r-md); background: var(--v-paper); box-shadow: inset 0 0 0 1px var(--v-border), var(--shadow-lift); }
 .v-toolbar[data-orientation="vertical"] { display: inline-flex; flex-direction: column; align-items: stretch; }
 .v-toolbar__group { display: flex; align-items: center; gap: var(--s-1); min-width: 0; }
 .v-toolbar[data-orientation="vertical"] .v-toolbar__group { flex-direction: column; align-items: stretch; }
 .v-toolbar__button, .v-toolbar__toggle { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); min-height: 36px; min-width: 36px; padding: 0 var(--s-3); border-radius: var(--r-sm); font-size: var(--fs-control); font-weight: var(--fw-medium); color: var(--v-text); background: transparent; text-decoration: none; cursor: pointer; }
 .v-toolbar__separator { flex: none; width: 1px; align-self: stretch; margin: var(--s-1); background: var(--v-border); }
 .v-toolbar__separator[data-orientation="horizontal"] { width: auto; height: 1px; }
-.v-bottom-nav { display: flex; align-items: stretch; justify-content: space-around; gap: var(--s-1); min-width: 0; padding: var(--s-1) var(--s-2) calc(var(--s-1) + env(safe-area-inset-bottom, 0px)); background: var(--v-paper); border-top: 1px solid var(--v-border); }
-.v-bottom-nav[data-fixed="true"] { position: fixed; inset-inline: 0; bottom: 0; z-index: var(--z-dock); box-shadow: var(--shadow-float); }
-.v-bottom-nav__item { position: relative; display: inline-flex; flex: 1 1 0; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-1); min-height: 44px; min-width: 44px; padding: var(--s-1) var(--s-2); border-radius: var(--r-sm); font-size: var(--fs-meta); font-weight: var(--fw-medium); color: var(--v-text-2); background: transparent; text-decoration: none; cursor: pointer; }
+@media (pointer: coarse) { .v-toolbar__button, .v-toolbar__toggle { min-height: var(--hit-min); min-width: var(--hit-min); } }
+.v-bottom-nav { display: flex; align-items: stretch; justify-content: space-around; gap: var(--s-1); min-width: 0; padding: var(--s-2) var(--s-2) calc(var(--s-2) + env(safe-area-inset-bottom, 0px)); border-radius: var(--r-card-sm) var(--r-card-sm) 0 0; background: var(--v-paper); border-top: 1px solid var(--v-border); box-shadow: var(--shadow-lift); }
+.v-bottom-nav[data-fixed="true"] { position: fixed; inset-inline: 0; bottom: 0; z-index: var(--z-dock); border-radius: 0; box-shadow: var(--shadow-float); }
+.v-bottom-nav__item { position: relative; display: inline-flex; flex: 1 1 0; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-1); min-height: var(--hit-min); min-width: var(--hit-min); padding: var(--s-1) var(--s-2); border-radius: var(--r-md); font-size: var(--fs-meta); font-weight: var(--fw-medium); color: var(--v-text-2); background: transparent; text-decoration: none; cursor: pointer; }
 .v-bottom-nav__badge { position: absolute; inset-block-start: var(--s-1); inset-inline-end: var(--s-2); }
 .v-hold-button-group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); min-width: 0; }
-.v-hold-button { position: relative; overflow: hidden; user-select: none; touch-action: none; }
-.v-hold-button__fill { position: absolute; inset-block: 0; inset-inline-start: 0; width: var(--v-hold-progress, 0%); background: currentColor; opacity: 0.2; pointer-events: none; }
+.v-hold-button { position: relative; user-select: none; touch-action: none; }
+.v-hold-button__track { position: absolute; inset: 0; z-index: 0; border-radius: inherit; overflow: hidden; pointer-events: none; }
+.v-hold-button__fill { position: absolute; inset: 0; transform-origin: left center; transform: scaleX(var(--v-hold-ratio, 0)); background: currentColor; opacity: 0.22; pointer-events: none; }
 .v-hold-button__label { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: var(--s-2); }
 }
 @scope ([data-ariadyne-root][data-mode="dark"], [data-slot="theme-scope"][data-mode="dark"], [data-slot="toast"][data-mode="dark"]) to ([data-ariadyne-root][data-mode="light"], [data-slot="theme-scope"][data-mode="light"], [data-slot="toast"][data-mode="light"]) {
@@ -22024,17 +22026,35 @@ summary.v-activity-feed__card-head:focus-visible {
   min-block-size: 44px;
 }
 .v-toolbar[dir="rtl"] { text-align: start; }
-:is(.v-toolbar__button, .v-toolbar__toggle):hover:not(:disabled):not([aria-disabled="true"]) { background: var(--v-beige); }
+.v-toolbar__button, .v-toolbar__toggle { transition: background-color var(--t-micro) var(--enter), color var(--t-micro) var(--enter); }
+:is(.v-toolbar__button, .v-toolbar__toggle):hover:not(:disabled):not([aria-disabled="true"]) { background: var(--v-beige-2); }
 .v-toolbar__toggle[aria-pressed="true"] { background: var(--v-ink); color: var(--v-on-ink); }
 :is(.v-toolbar__button, .v-toolbar__toggle):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.v-bottom-nav__item { transition: background-color var(--t-micro) var(--enter), color var(--t-micro) var(--enter); }
 .v-bottom-nav__item:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--v-beige-2); color: var(--v-text); }
 .v-bottom-nav__item:is([aria-current="page"], [data-state="active"]) { background: var(--v-pink-soft); color: var(--v-text); font-weight: var(--fw-semibold); }
-.v-bottom-nav__item:is(:disabled, [aria-disabled="true"]) { color: var(--v-disabled-ink); cursor: not-allowed; }
 .v-bottom-nav__item:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.v-hold-button__fill { transition: width var(--t-micro) linear; }
-.v-hold-button[data-hold-state="holding"] { cursor: progress; }
-.v-hold-button[data-hold-state="completed"] .v-hold-button__fill { width: 100%; }
+@media (forced-colors: active) {
+  .v-bottom-nav { border-top-color: CanvasText; }
+  .v-bottom-nav__item:is([aria-current="page"], [data-state="active"]) { outline: 1px solid Highlight; }
+  .v-bottom-nav__item:focus-visible { outline-color: Highlight; }
+}
+[dir="rtl"] .v-hold-button__fill { transform-origin: right center; }
+.v-hold-button { transition: transform var(--t-micro) var(--enter), background-color var(--t-micro) var(--enter), color var(--t-micro) var(--enter); }
+.v-hold-button__fill { transition: transform var(--t-micro) linear; }
+.v-hold-button[data-hold-state="holding"] { cursor: progress; transform: scale(0.985); }
+.v-hold-button[data-hold-state="completed"] .v-hold-button__fill { transform: scaleX(1); }
+.v-hold-button[data-motion-quiet="true"], .v-hold-button[data-motion-quiet="true"] .v-hold-button__fill { transition: none; transform: none; }
+.v-hold-button[data-motion-quiet="true"][data-hold-state="completed"] .v-hold-button__fill { transform: scaleX(1); }
 .v-hold-button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .v-hold-button, .v-hold-button__fill { transition: none; }
+  .v-hold-button[data-hold-state="holding"] { transform: none; }
+}
+@media (forced-colors: active) {
+  .v-hold-button__fill { background: Highlight; opacity: 0.35; }
+  .v-hold-button:focus-visible { outline-color: Highlight; }
+}
 }
 @scope ([data-ariadyne-root][data-mode="dark"], [data-slot="theme-scope"][data-mode="dark"], [data-slot="toast"][data-mode="dark"]) to ([data-ariadyne-root][data-mode="light"], [data-slot="theme-scope"][data-mode="light"], [data-slot="toast"][data-mode="light"]) {
 :scope[data-mode="dark"]
@@ -22611,6 +22631,7 @@ summary.v-activity-feed__card-head:focus-visible {
   color: var(--v-on-accent);
 }
 :scope[data-mode="dark"] .v-toolbar__toggle[aria-pressed="true"] { background: var(--v-pink); color: var(--v-on-accent); }
+:scope[data-mode="dark"] .v-bottom-nav__item:is([aria-current="page"], [data-state="active"]) { background: var(--sel-bg); color: var(--sel-ink); }
 }
 @scope ([data-ariadyne-root], [data-slot="theme-scope"], [data-slot="toast"]) {
 /* Optional authored compositions. Legacy painted-card defaults above remain intact. */
@@ -24514,6 +24535,12 @@ summary.v-activity-feed__card-head:focus-visible {
   --v-surface-edge: var(--v-edge);
 }
 :is(.v-toolbar__button, .v-toolbar__toggle):is(:disabled, [aria-disabled="true"]) { background: var(--v-disabled-face); color: var(--v-disabled-ink); cursor: not-allowed; }
+@media (forced-colors: active) {
+  .v-toolbar { border: 1px solid CanvasText; }
+  .v-toolbar__toggle[aria-pressed="true"] { background: Highlight; color: HighlightText; }
+  :is(.v-toolbar__button, .v-toolbar__toggle):focus-visible { outline-color: Highlight; }
+}
+.v-bottom-nav__item:is(:disabled, [aria-disabled="true"]) { color: var(--v-disabled-ink); cursor: not-allowed; }
 }
 
 @scope (.v-card[data-slot]) to ([popover="manual"]) {
@@ -24907,7 +24934,7 @@ summary.v-activity-feed__card-head:focus-visible {
   }
 }
 @scope ([data-ariadyne-root], [data-slot="theme-scope"], [data-slot="toast"]) {
-/* deviates: share cut faces with tab and segmented flow, keep travelling pill visible across pill tabs, smoothly transition active tab label color as the surface arrives, respect explicit --glide-r/--v-control-radius on .v-seg instead of forcing --r-pill, paint dark-mode beige listbox/combobox/command flow pills with --v-beige-2 for contrast, preserve checked menu/select item pink selection fill under flow highlight, keep sidebar collapse/expand width and padding transitions intact on morph-hosted rails, and keep flow transitions disabled on unreleased .v-assembly-part roots. */
+/* deviates: share cut faces with tab and segmented flow, keep travelling pill visible across pill tabs, smoothly transition active tab label color as the surface arrives, respect explicit --glide-r/--v-control-radius on .v-seg instead of forcing --r-pill, paint dark-mode beige listbox/combobox/command flow pills with --v-beige-2 for contrast, preserve checked menu/select item pink selection fill under flow highlight, keep sidebar collapse/expand width and padding transitions intact on morph-hosted rails, keep flow transitions disabled on unreleased .v-assembly-part roots, and register travelling/hover paint for toolbar, bottom-nav, step-indicator, color-swatch-picker, and rating groups. */
 /* Shared flow paint and nine authored characters. Scoped to component-owned groups and registry roles. */
 [data-flow-owned].v-glide {
   isolation: isolate;
@@ -25062,6 +25089,27 @@ summary.v-activity-feed__card-head:focus-visible {
 }
 .v-dock[data-flow-owned].v-glide .v-dock__item[aria-current="page"]::after {
   display: none;
+}
+.v-toolbar[data-flow-owned].v-glide > .v-glide__pill, .v-toolbar[data-flow-owned].v-glide > .v-glide__hover, .v-toolbar[data-flow-owned].v-glide > .v-glide__trail {
+  --glide-r: var(--r-sm);
+  --hov-r: var(--r-sm);
+}
+.v-bottom-nav[data-flow-owned].v-glide > .v-glide__pill, .v-bottom-nav[data-flow-owned].v-glide > .v-glide__hover, .v-bottom-nav[data-flow-owned].v-glide > .v-glide__trail {
+  --glide-r: var(--r-md);
+  --hov-r: var(--r-md);
+}
+.v-block-stepper[data-flow-owned].v-glide > .v-glide__hover {
+  display: none;
+}
+.v-color-swatch-picker__group[data-flow-owned].v-glide > .v-glide__pill, .v-color-swatch-picker__group[data-flow-owned].v-glide > .v-glide__hover, .v-color-swatch-picker__group[data-flow-owned].v-glide > .v-glide__trail {
+  --glide-r: var(--r-sm);
+  --hov-r: var(--r-sm);
+}
+.v-rating__group[data-flow-owned].v-glide > .v-glide__pill, .v-rating__group[data-flow-owned].v-glide > .v-glide__trail {
+  display: none;
+}
+.v-rating__group[data-flow-owned].v-glide > .v-glide__hover {
+  --hov-r: var(--r-sm);
 }
 [data-flow-owned].v-glide[data-flow-kind="bar"] > .v-glide__hover {
   border-radius: var(--r-md);
@@ -25621,6 +25669,18 @@ summary.v-activity-feed__card-head:focus-visible {
   .v-menu__item[data-state="checked"][data-glide-active] {
   background: color-mix(in oklab, var(--v-pink) 22%, var(--v-canvas));
 }
+:scope[data-mode="dark"] .v-toolbar[data-flow-owned].v-glide > .v-glide__pill > i, :scope[data-mode="dark"] .v-toolbar[data-flow-owned].v-glide > .v-glide__trail > i {
+  background: var(--v-pink);
+}
+:scope[data-mode="dark"] .v-toolbar[data-flow-owned].v-glide [data-glide-active] {
+  color: var(--v-on-accent);
+}
+:scope[data-mode="dark"] .v-block-stepper[data-flow-owned].v-glide > .v-glide__pill > i, :scope[data-mode="dark"] .v-block-stepper[data-flow-owned].v-glide > .v-glide__trail > i {
+  background: var(--v-pink);
+}
+:scope[data-mode="dark"] .v-block-stepper[data-flow-owned].v-glide .v-block-step-pill[data-glide-active] {
+  color: var(--v-on-accent);
+}
 /* Source alive.css:529 keeps radio and questionnaire tiles beige even under the travelling fill. */
 :scope[data-mode="dark"]
   .v-iradios[data-flow-owned]
@@ -25747,6 +25807,53 @@ summary.v-activity-feed__card-head:focus-visible {
 }
 .v-dock[data-flow-owned].v-glide .v-dock__item[data-glide-active] {
   color: var(--v-pink);
+}
+.v-toolbar[data-flow-owned].v-glide > .v-glide__pill > i, .v-toolbar[data-flow-owned].v-glide > .v-glide__trail > i {
+  background: var(--v-ink);
+}
+.v-toolbar[data-flow-owned].v-glide > .v-glide__hover > i {
+  background: color-mix(in oklab, var(--v-ink) 7%, transparent);
+}
+.v-toolbar[data-flow-owned].v-glide [data-glide-active] {
+  color: var(--v-on-ink);
+}
+:scope:not([data-flow-hover="off"])
+  .v-toolbar[data-flow-owned].v-glide:not([data-flow-hover="off"])
+  :is(.v-toolbar__button, .v-toolbar__toggle):hover:not([data-glide-active]):not([aria-pressed="true"]) {
+  background: transparent;
+}
+.v-bottom-nav[data-flow-owned].v-glide > .v-glide__pill > i, .v-bottom-nav[data-flow-owned].v-glide > .v-glide__trail > i {
+  background: var(--v-pink-soft);
+  box-shadow: inset 0 0 0 1px var(--sel-edge);
+}
+.v-bottom-nav[data-flow-owned].v-glide > .v-glide__hover > i {
+  background: color-mix(in oklab, var(--v-ink) 6%, transparent);
+}
+.v-bottom-nav[data-flow-owned].v-glide [data-glide-active] {
+  color: var(--v-text);
+}
+:scope:not([data-flow-hover="off"])
+  .v-bottom-nav[data-flow-owned].v-glide:not([data-flow-hover="off"])
+  .v-bottom-nav__item:hover:not([data-glide-active]) {
+  background: transparent;
+}
+.v-block-stepper[data-flow-owned].v-glide > .v-glide__pill > i, .v-block-stepper[data-flow-owned].v-glide > .v-glide__trail > i {
+  background: var(--v-ink);
+}
+.v-block-stepper[data-flow-owned].v-glide .v-block-step-pill[data-glide-active] {
+  border-color: transparent;
+  color: var(--v-on-ink);
+}
+.v-color-swatch-picker__group[data-flow-owned].v-glide > .v-glide__pill > i {
+  background: var(--sel-bg);
+  box-shadow: inset 0 0 0 1px var(--sel-edge);
+}
+.v-color-swatch-picker__group[data-flow-owned].v-glide [data-glide-active] {
+  border-color: transparent;
+  color: var(--sel-ink);
+}
+.v-rating__group[data-flow-owned].v-glide > .v-glide__hover > i {
+  background: color-mix(in oklab, var(--v-ink) 7%, transparent);
 }
 :scope[data-flow-hover="off"] [data-flow-owned].v-glide > .v-glide__hover, [data-flow-owned].v-glide[data-flow-hover="off"] > .v-glide__hover {
   display: none;

@@ -2,9 +2,10 @@
 //!
 //! Exports [`HoldButton`].
 
-use super::{ButtonSize, ButtonType, ButtonVariant};
+use super::{Button, ButtonSize, ButtonType, ButtonVariant};
 use crate::attributes::{attributes, merge, style};
 use crate::hooks::{PressHoldState, use_press_hold};
+use crate::motion::{MorphCategory, use_choreography, use_flow_press, use_morph};
 use dioxus::html::input_data::MouseButton;
 use dioxus::prelude::*;
 
@@ -24,6 +25,21 @@ fn format_progress_pct(progress: f64) -> String {
         0.0
     };
     format!("{pct:.0}%")
+}
+
+fn format_progress_ratio(progress: f64) -> String {
+    let ratio = if progress.is_finite() {
+        progress.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    if ratio == 0.0 {
+        "0".to_string()
+    } else if ratio == 1.0 {
+        "1".to_string()
+    } else {
+        format!("{ratio:.3}")
+    }
 }
 
 fn button_classes(variant: ButtonVariant, size: ButtonSize) -> String {
@@ -48,14 +64,6 @@ fn button_classes(variant: ButtonVariant, size: ButtonSize) -> String {
     .filter(|name| !name.is_empty())
     .collect::<Vec<_>>()
     .join(" ")
-}
-
-fn instant_classes(size: ButtonSize) -> &'static str {
-    match size {
-        ButtonSize::Default => "v-btn -outline v-hold-button__instant",
-        ButtonSize::Sm => "v-btn -outline -sm v-hold-button__instant",
-        ButtonSize::Lg => "v-btn -outline -lg v-hold-button__instant",
-    }
 }
 
 /// Requires holding a pointer or Space/Enter key for `duration_ms` before firing `on_confirm`.
@@ -91,6 +99,9 @@ pub fn HoldButton(
     #[props(extends = GlobalAttributes, extends = button)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
+    let morph = use_morph(MorphCategory::Buttons);
+    let press = use_flow_press();
+    let choreography = use_choreography();
     let hold = use_press_hold(duration_ms, on_confirm);
     use_effect(move || {
         if disabled() {
@@ -100,7 +111,10 @@ pub fn HoldButton(
 
     let is_disabled = disabled();
     let state = (hold.state)();
-    let progress = format_progress_pct((hold.progress)());
+    let raw_progress = (hold.progress)();
+    let progress = format_progress_pct(raw_progress);
+    let ratio = format_progress_ratio(raw_progress);
+    let quiet = choreography().quiet;
 
     let mut base = attributes!(button {
         class: button_classes(variant, size),
@@ -112,6 +126,11 @@ pub fn HoldButton(
         "data-hold-state": hold_state_name(state),
         "data-hold-duration": duration_ms.to_string(),
         "data-disabled": is_disabled.then_some("true"),
+        "data-motion-quiet": quiet.then_some("true"),
+        onmounted: move |event: MountedEvent| {
+            morph.call(event.clone());
+            press.call(event);
+        },
         onpointerdown: move |event: PointerEvent| {
             if *disabled.peek() {
                 return;
@@ -151,9 +170,14 @@ pub fn HoldButton(
 
     let inner = rsx! {
         span {
-            class: "v-hold-button__fill",
-            "data-slot": "hold-button-fill",
+            class: "v-hold-button__track",
             aria_hidden: "true",
+            span {
+                class: "v-hold-button__fill",
+                "data-slot": "hold-button-fill",
+                aria_hidden: "true",
+                style: "--v-hold-ratio:{ratio}",
+            }
         }
         span {
             class: "v-hold-button__label",
@@ -167,12 +191,13 @@ pub fn HoldButton(
         Some(label) => rsx! {
             div { class: "v-hold-button-group", "data-slot": "hold-button-group",
                 button { ..merged, {inner} }
-                button {
-                    r#type: "button",
-                    class: instant_classes(size),
+                Button {
+                    r#type: ButtonType::Button,
+                    variant: ButtonVariant::Outline,
+                    size,
+                    class: "v-hold-button__instant",
                     "data-slot": "hold-button-instant",
                     disabled: is_disabled,
-                    aria_disabled: is_disabled.then_some("true"),
                     onclick: move |event: MouseEvent| {
                         if *disabled.peek() {
                             event.prevent_default();
@@ -209,5 +234,11 @@ mod tests {
         assert_eq!(format_progress_pct(2.5), "100%");
         assert_eq!(format_progress_pct(-0.4), "0%");
         assert_eq!(format_progress_pct(f64::NAN), "0%");
+        assert_eq!(format_progress_ratio(0.0), "0");
+        assert_eq!(format_progress_ratio(0.456), "0.456");
+        assert_eq!(format_progress_ratio(1.0), "1");
+        assert_eq!(format_progress_ratio(2.5), "1");
+        assert_eq!(format_progress_ratio(-0.4), "0");
+        assert_eq!(format_progress_ratio(f64::NAN), "0");
     }
 }

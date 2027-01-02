@@ -1,4 +1,4 @@
-/* deviates: share cut faces with tab and segmented flow, keep travelling pill visible across pill tabs, smoothly transition active tab label color as the surface arrives, respect explicit --glide-r/--v-control-radius on .v-seg instead of forcing --r-pill, paint dark-mode beige listbox/combobox/command flow pills with --v-beige-2 for contrast, preserve checked menu/select item pink selection fill under flow highlight, keep sidebar collapse/expand width and padding transitions intact on morph-hosted rails, and keep flow transitions disabled on unreleased .v-assembly-part roots. */
+/* deviates: share cut faces with tab and segmented flow, keep travelling pill visible across pill tabs, smoothly transition active tab label color as the surface arrives, respect explicit --glide-r/--v-control-radius on .v-seg instead of forcing --r-pill, paint dark-mode beige listbox/combobox/command flow pills with --v-beige-2 for contrast, preserve checked menu/select item pink selection fill under flow highlight, keep sidebar collapse/expand width and padding transitions intact on morph-hosted rails, keep flow transitions disabled on unreleased .v-assembly-part roots, and register travelling/hover paint for toolbar, bottom-nav, step-indicator, color-swatch-picker, and rating groups. */
 /* Shared flow paint and nine authored characters. Scoped to component-owned groups and registry roles. */
 [data-flow-owned].v-glide {
   isolation: isolate;
@@ -323,6 +323,98 @@
 }
 .v-dock[data-flow-owned].v-glide .v-dock__item[aria-current="page"]::after {
   display: none;
+}
+.v-toolbar[data-flow-owned].v-glide > .v-glide__pill,
+.v-toolbar[data-flow-owned].v-glide > .v-glide__hover,
+.v-toolbar[data-flow-owned].v-glide > .v-glide__trail {
+  --glide-r: var(--r-sm);
+  --hov-r: var(--r-sm);
+}
+.v-toolbar[data-flow-owned].v-glide > .v-glide__pill > i,
+.v-toolbar[data-flow-owned].v-glide > .v-glide__trail > i {
+  background: var(--v-ink);
+}
+.v-toolbar[data-flow-owned].v-glide > .v-glide__hover > i {
+  background: color-mix(in oklab, var(--v-ink) 7%, transparent);
+}
+.v-toolbar[data-flow-owned].v-glide [data-glide-active] {
+  color: var(--v-on-ink);
+}
+:root[data-mode="dark"] .v-toolbar[data-flow-owned].v-glide > .v-glide__pill > i,
+:root[data-mode="dark"] .v-toolbar[data-flow-owned].v-glide > .v-glide__trail > i {
+  background: var(--v-pink);
+}
+:root[data-mode="dark"] .v-toolbar[data-flow-owned].v-glide [data-glide-active] {
+  color: var(--v-on-accent);
+}
+:root:not([data-flow-hover="off"])
+  .v-toolbar[data-flow-owned].v-glide:not([data-flow-hover="off"])
+  :is(.v-toolbar__button, .v-toolbar__toggle):hover:not([data-glide-active]):not([aria-pressed="true"]) {
+  background: transparent;
+}
+.v-bottom-nav[data-flow-owned].v-glide > .v-glide__pill,
+.v-bottom-nav[data-flow-owned].v-glide > .v-glide__hover,
+.v-bottom-nav[data-flow-owned].v-glide > .v-glide__trail {
+  --glide-r: var(--r-md);
+  --hov-r: var(--r-md);
+}
+.v-bottom-nav[data-flow-owned].v-glide > .v-glide__pill > i,
+.v-bottom-nav[data-flow-owned].v-glide > .v-glide__trail > i {
+  background: var(--v-pink-soft);
+  box-shadow: inset 0 0 0 1px var(--sel-edge);
+}
+.v-bottom-nav[data-flow-owned].v-glide > .v-glide__hover > i {
+  background: color-mix(in oklab, var(--v-ink) 6%, transparent);
+}
+.v-bottom-nav[data-flow-owned].v-glide [data-glide-active] {
+  color: var(--v-text);
+}
+:root:not([data-flow-hover="off"])
+  .v-bottom-nav[data-flow-owned].v-glide:not([data-flow-hover="off"])
+  .v-bottom-nav__item:hover:not([data-glide-active]) {
+  background: transparent;
+}
+.v-block-stepper[data-flow-owned].v-glide > .v-glide__hover {
+  display: none;
+}
+.v-block-stepper[data-flow-owned].v-glide > .v-glide__pill > i,
+.v-block-stepper[data-flow-owned].v-glide > .v-glide__trail > i {
+  background: var(--v-ink);
+}
+.v-block-stepper[data-flow-owned].v-glide .v-block-step-pill[data-glide-active] {
+  border-color: transparent;
+  color: var(--v-on-ink);
+}
+:root[data-mode="dark"] .v-block-stepper[data-flow-owned].v-glide > .v-glide__pill > i,
+:root[data-mode="dark"] .v-block-stepper[data-flow-owned].v-glide > .v-glide__trail > i {
+  background: var(--v-pink);
+}
+:root[data-mode="dark"] .v-block-stepper[data-flow-owned].v-glide .v-block-step-pill[data-glide-active] {
+  color: var(--v-on-accent);
+}
+.v-color-swatch-picker__group[data-flow-owned].v-glide > .v-glide__pill,
+.v-color-swatch-picker__group[data-flow-owned].v-glide > .v-glide__hover,
+.v-color-swatch-picker__group[data-flow-owned].v-glide > .v-glide__trail {
+  --glide-r: var(--r-sm);
+  --hov-r: var(--r-sm);
+}
+.v-color-swatch-picker__group[data-flow-owned].v-glide > .v-glide__pill > i {
+  background: var(--sel-bg);
+  box-shadow: inset 0 0 0 1px var(--sel-edge);
+}
+.v-color-swatch-picker__group[data-flow-owned].v-glide [data-glide-active] {
+  border-color: transparent;
+  color: var(--sel-ink);
+}
+.v-rating__group[data-flow-owned].v-glide > .v-glide__pill,
+.v-rating__group[data-flow-owned].v-glide > .v-glide__trail {
+  display: none;
+}
+.v-rating__group[data-flow-owned].v-glide > .v-glide__hover {
+  --hov-r: var(--r-sm);
+}
+.v-rating__group[data-flow-owned].v-glide > .v-glide__hover > i {
+  background: color-mix(in oklab, var(--v-ink) 7%, transparent);
 }
 [data-flow-owned].v-glide[data-flow-kind="bar"] > .v-glide__hover {
   border-radius: var(--r-md);

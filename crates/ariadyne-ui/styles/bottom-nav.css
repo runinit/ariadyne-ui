@@ -1,4 +1,12 @@
+.v-bottom-nav__item { transition: background-color var(--t-micro) var(--enter), color var(--t-micro) var(--enter); }
 .v-bottom-nav__item:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--v-beige-2); color: var(--v-text); }
 .v-bottom-nav__item:is([aria-current="page"], [data-state="active"]) { background: var(--v-pink-soft); color: var(--v-text); font-weight: var(--fw-semibold); }
+:root[data-mode="dark"] .v-bottom-nav__item:is([aria-current="page"], [data-state="active"]) { background: var(--sel-bg); color: var(--sel-ink); }
 .v-bottom-nav__item:is(:disabled, [aria-disabled="true"]) { color: var(--v-disabled-ink); cursor: not-allowed; }
 .v-bottom-nav__item:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .v-bottom-nav__item { transition: none; } }
+@media (forced-colors: active) {
+  .v-bottom-nav { border-top-color: CanvasText; }
+  .v-bottom-nav__item:is([aria-current="page"], [data-state="active"]) { outline: 1px solid Highlight; }
+  .v-bottom-nav__item:focus-visible { outline-color: Highlight; }
+}

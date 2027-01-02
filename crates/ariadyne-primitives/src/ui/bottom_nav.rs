@@ -3,6 +3,9 @@
 //! Exports [`BottomNav`] and [`BottomNavItem`].
 
 use crate::attributes::{AsChild, Slot, attributes, merge};
+use crate::motion::{
+    FlowKind, FlowOptions, MorphCategory, use_flow_group, use_flow_press, use_morph,
+};
 use dioxus::prelude::*;
 
 /// Primary bottom navigation landmark with optional fixed positioning and safe-area padding.
@@ -17,11 +20,21 @@ pub fn BottomNav(
     #[props(extends = GlobalAttributes, extends = nav)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
+    let morph = use_morph(MorphCategory::Surfaces);
+    let flow = use_flow_group(FlowOptions {
+        kind: Some(FlowKind::Pill),
+        items: Some(".v-bottom-nav__item"),
+        active: Some(r#"[aria-current="page"],[data-state="active"]"#),
+    });
     let base = attributes!(nav {
         class: "v-bottom-nav",
         aria_label,
         "data-slot": "bottom-nav",
         "data-fixed": if fixed { "true" } else { "false" },
+        onmounted: move |event: MountedEvent| {
+            morph.call(event.clone());
+            flow.call(event);
+        },
     });
 
     rsx! {
@@ -50,6 +63,8 @@ pub fn BottomNavItem(
     #[props(extends = GlobalAttributes, extends = button)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
+    let morph = use_morph(MorphCategory::Nav);
+    let press = use_flow_press();
     let is_disabled = disabled();
     let is_link = href.is_some();
 
@@ -60,6 +75,10 @@ pub fn BottomNavItem(
         "data-slot": "bottom-nav-item",
         "data-state": if active { "active" } else { "rest" },
         "data-disabled": is_disabled.then_some("true"),
+        onmounted: move |event: MountedEvent| {
+            morph.call(event.clone());
+            press.call(event);
+        },
         onclick: move |event: MouseEvent| {
             if *disabled.peek() {
                 event.prevent_default();
