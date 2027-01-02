@@ -6,18 +6,20 @@ use crate::{
     codec::{INVALID_SNAPSHOT_SAMPLE, WORKFLOW_SNAPSHOT_VERSION, decode_snapshot, encode_snapshot},
     history::WorkflowHistory,
     model::{
-        CANVAS_HEIGHT, CANVAS_WIDTH, NodeKind, NodeShapeMode, PortDir, PortType, WorkflowGraph,
-        WorkflowNode, edge_bezier_path, parse_port_ref, port_anchor_at,
+        CANVAS_HEIGHT, CANVAS_WIDTH, NODE_WIDTH, NodeBackgroundShape, NodeKind, NodeStyle, PortDir,
+        PortType, WorkflowGraph, WorkflowNode, edge_bezier_path, node_card_height, parse_port_ref,
+        port_anchor_for_style,
+    },
+    ui::geometry::{
+        SurfaceKind, bezier_midpoint_arrow, card_outline_path, merged_corner_geometry,
+        resolve_background_surface, signature_path, surface_kind,
     },
 };
 use ariadyne_foundation::{
     attributes::{attributes, merge},
     id::use_instance_id,
     motion::{MorphCategory, use_choreography, use_flow_press, use_morph},
-    surface::{
-        Corner, CornerSpec, SurfaceRole, SurfaceStyle, SurfaceTreatment, render_surface_face,
-        use_resolved_surface,
-    },
+    surface::{SurfaceRole, SurfaceStyle, render_surface_face, use_resolved_surface},
 };
 #[cfg(target_arch = "wasm32")]
 use ariadyne_foundation::{hooks::try_set_if_changed, motion::browser::frame};
@@ -55,6 +57,7 @@ struct RenderedEdge {
     to_xy: (i32, i32),
     port_type_str: &'static str,
     path: String,
+    arrow_transform: String,
     selected: bool,
     active: bool,
 }
@@ -77,6 +80,7 @@ struct RenderedPort {
     port_type_str: &'static str,
     port_type_label: &'static str,
     shape: ShapeName,
+    orbit_offset_y: i32,
     pending: bool,
     compatible: Option<bool>,
 }
@@ -84,10 +88,13 @@ struct RenderedPort {
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct RenderedNode {
     id: String,
+    index_label: String,
     kind: NodeKind,
     kind_str: &'static str,
     kind_title: &'static str,
     shape: ShapeName,
+    shape_path: String,
+    card_height: i32,
     lobes: &'static str,
     asym: &'static str,
     label: String,
@@ -137,107 +144,25 @@ fn node_shape(kind: NodeKind) -> ShapeName {
     }
 }
 
-fn node_surface_style(
-    kind: NodeKind,
-    theme_surface: Option<SurfaceStyle>,
-    mode: NodeShapeMode,
-) -> Option<SurfaceStyle> {
-    if mode == NodeShapeMode::Uniform {
-        return theme_surface;
+const RESET_SURFACE_STYLE: &str = "--v-control-radius:var(--r-card);--v-cut-ss:0px;--v-cut-se:0px;--v-cut-ee:0px;--v-cut-es:0px;--v-corner-ss:0px;--v-corner-se:0px;--v-corner-ee:0px;--v-corner-es:0px;--v-surface-pad-start:0px;--v-surface-pad-end:0px;";
+
+fn render_node_icon(kind: NodeKind, size: IconSize) -> Element {
+    match kind {
+        NodeKind::Trigger => rsx! { AnimatedIcon { icon: icons::ZAP, size } },
+        NodeKind::Transform => rsx! { AnimatedIcon { icon: icons::LAYERS, size } },
+        NodeKind::Condition => rsx! { AnimatedIcon { icon: icons::SPLIT, size } },
+        NodeKind::Action => rsx! { AnimatedIcon { icon: icons::SEND, size } },
+        NodeKind::Notify => rsx! { AnimatedIcon { icon: icons::BELL, size } },
     }
-    let preserve_rigid = theme_surface.is_some_and(|s| s.treatment == SurfaceTreatment::Rigid);
-    let corners = if let Some(ts) = theme_surface
-        && ts.corners.has_cut()
-    {
-        let max_cut = ts
-            .corners
-            .start_start
-            .cut_px()
-            .max(ts.corners.start_end.cut_px())
-            .max(ts.corners.end_end.cut_px())
-            .max(ts.corners.end_start.cut_px());
-        let c = max_cut.clamp(6.0, 14.0);
-        match kind {
-            NodeKind::Trigger => CornerSpec::asymmetric(
-                Corner::cut(c),
-                Corner::Square,
-                Corner::Square,
-                Corner::cut(c),
-            ),
-            NodeKind::Transform => CornerSpec::cut(c),
-            NodeKind::Condition => CornerSpec::cut_diagonal(c),
-            NodeKind::Action => CornerSpec::asymmetric(
-                Corner::Square,
-                Corner::cut(c),
-                Corner::cut(c),
-                Corner::Square,
-            ),
-            NodeKind::Notify => CornerSpec::asymmetric(
-                Corner::cut(c),
-                Corner::cut(c),
-                Corner::cut(c),
-                Corner::Square,
-            ),
-        }
-    } else if theme_surface.is_some_and(|ts| ts.corners.is_uniform_square()) {
-        match kind {
-            NodeKind::Trigger => CornerSpec::asymmetric(
-                Corner::rounded(6.0),
-                Corner::Square,
-                Corner::Square,
-                Corner::rounded(6.0),
-            ),
-            NodeKind::Transform => CornerSpec::square(),
-            NodeKind::Condition => CornerSpec::asymmetric(
-                Corner::rounded(8.0),
-                Corner::Square,
-                Corner::rounded(8.0),
-                Corner::Square,
-            ),
-            NodeKind::Action => CornerSpec::rounded(4.0),
-            NodeKind::Notify => CornerSpec::asymmetric(
-                Corner::rounded(6.0),
-                Corner::rounded(6.0),
-                Corner::rounded(6.0),
-                Corner::Square,
-            ),
-        }
-    } else {
-        let base = theme_surface
-            .and_then(|ts| ts.corners.is_uniform_rounded())
-            .unwrap_or(20.0);
-        let hi = (base + 4.0).min(24.0);
-        let mid = base.clamp(8.0, 20.0);
-        let lo = (base * 0.45).round().clamp(4.0, 12.0);
-        let tail = (base * 0.25).round().clamp(4.0, 6.0);
-        match kind {
-            NodeKind::Trigger => CornerSpec::asymmetric(
-                Corner::rounded(hi),
-                Corner::rounded(lo),
-                Corner::rounded(lo),
-                Corner::rounded(hi),
-            ),
-            NodeKind::Transform => CornerSpec::rounded(mid),
-            NodeKind::Condition => CornerSpec::asymmetric(
-                Corner::rounded(hi),
-                Corner::rounded(lo),
-                Corner::rounded(hi),
-                Corner::rounded(lo),
-            ),
-            NodeKind::Action => CornerSpec::rounded(lo),
-            NodeKind::Notify => CornerSpec::asymmetric(
-                Corner::rounded(hi),
-                Corner::rounded(hi),
-                Corner::rounded(hi),
-                Corner::rounded(tail),
-            ),
-        }
-    };
-    let mut style = SurfaceStyle::new(corners);
-    if preserve_rigid {
-        style = style.rigid();
+}
+
+fn surface_corners_attr(surface: Option<SurfaceStyle>) -> &'static str {
+    match surface_kind(surface) {
+        SurfaceKind::Cut(_) => "cut",
+        SurfaceKind::Square => "square",
+        SurfaceKind::Soft(_) => "soft",
+        SurfaceKind::Round(_) => "round",
     }
-    Some(style)
 }
 
 fn node_morph_profile(kind: NodeKind) -> (&'static str, &'static str) {
@@ -261,28 +186,31 @@ fn port_shape(port_type: PortType) -> ShapeName {
 
 fn pattern_key(variant: PatternBackgroundVariant) -> &'static str {
     match variant {
-        PatternBackgroundVariant::Contours => "contours",
         PatternBackgroundVariant::Dots => "dots",
+        PatternBackgroundVariant::Contours => "contours",
         PatternBackgroundVariant::Pebbles => "pebbles",
         PatternBackgroundVariant::Grid => "grid",
-        _ => "contours",
+        PatternBackgroundVariant::None => "none",
+        _ => "dots",
     }
 }
 
 fn parse_pattern(raw: &str) -> PatternBackgroundVariant {
     match raw {
-        "dots" => PatternBackgroundVariant::Dots,
+        "contours" => PatternBackgroundVariant::Contours,
         "pebbles" => PatternBackgroundVariant::Pebbles,
         "grid" => PatternBackgroundVariant::Grid,
-        _ => PatternBackgroundVariant::Contours,
+        "none" => PatternBackgroundVariant::None,
+        _ => PatternBackgroundVariant::Dots,
     }
 }
 
 const CANVAS_PATTERNS: &[(PatternBackgroundVariant, &str)] = &[
-    (PatternBackgroundVariant::Contours, "Contours"),
     (PatternBackgroundVariant::Dots, "Dots"),
+    (PatternBackgroundVariant::Contours, "Contours"),
     (PatternBackgroundVariant::Pebbles, "Pebbles"),
     (PatternBackgroundVariant::Grid, "Grid"),
+    (PatternBackgroundVariant::None, "None"),
 ];
 
 fn effective_node_xy(node: &WorkflowNode, preview: &Option<(String, i32, i32)>) -> (i32, i32) {
@@ -298,6 +226,8 @@ fn render_edges(
     preview: &Option<(String, i32, i32)>,
     selected_node: &Option<String>,
     selected_edge: &Option<String>,
+    node_style: NodeStyle,
+    show_shape_token: bool,
 ) -> Vec<RenderedEdge> {
     let mut rendered = Vec::with_capacity(graph.edges.len());
     for edge in &graph.edges {
@@ -313,12 +243,22 @@ fn render_edges(
         else {
             continue;
         };
-        let Some(from_xy) = port_anchor_at(src, effective_node_xy(src, preview), &edge.from_port)
-        else {
+        let Some(from_xy) = port_anchor_for_style(
+            src,
+            effective_node_xy(src, preview),
+            &edge.from_port,
+            node_style,
+            show_shape_token,
+        ) else {
             continue;
         };
-        let Some(to_xy) = port_anchor_at(dst, effective_node_xy(dst, preview), &edge.to_port)
-        else {
+        let Some(to_xy) = port_anchor_for_style(
+            dst,
+            effective_node_xy(dst, preview),
+            &edge.to_port,
+            node_style,
+            show_shape_token,
+        ) else {
             continue;
         };
         let port_type_str = src
@@ -329,6 +269,7 @@ fn render_edges(
         let incident = selected_node
             .as_deref()
             .is_some_and(|id| edge.from_node == id || edge.to_node == id);
+        let (mx, my, angle) = bezier_midpoint_arrow(from_xy, to_xy);
         rendered.push(RenderedEdge {
             id: edge.id.clone(),
             from: format!("{}:{}", edge.from_node, edge.from_port),
@@ -337,6 +278,7 @@ fn render_edges(
             to_xy,
             port_type_str,
             path: edge_bezier_path(from_xy, to_xy),
+            arrow_transform: format!("translate({mx:.2} {my:.2}) rotate({angle:.2})"),
             selected,
             active: selected || incident,
         });
@@ -354,12 +296,34 @@ fn render_nodes(
     graph
         .nodes
         .iter()
-        .map(|node| {
+        .enumerate()
+        .map(|(idx, node)| {
             let (x, y) = effective_node_xy(node, preview);
             let (lobes, asym) = node_morph_profile(node.kind);
+            let in_count = node.ports.iter().filter(|p| p.dir == PortDir::In).count() as i32;
+            let out_count = node.ports.iter().filter(|p| p.dir == PortDir::Out).count() as i32;
+            let mut in_row = 0_i32;
+            let mut out_row = 0_i32;
             let mut inputs = Vec::new();
             let mut outputs = Vec::new();
             for port in &node.ports {
+                let (row, count) = match port.dir {
+                    PortDir::In => {
+                        let r = in_row;
+                        in_row += 1;
+                        (r, in_count)
+                    }
+                    PortDir::Out => {
+                        let r = out_row;
+                        out_row += 1;
+                        (r, out_count)
+                    }
+                };
+                let orbit_offset_y = if count <= 1 {
+                    0
+                } else {
+                    -15 + row * 30 / (count - 1).max(1)
+                };
                 let pending = port.dir == PortDir::Out
                     && pending_port
                         .as_ref()
@@ -381,6 +345,7 @@ fn render_nodes(
                     port_type_str: port.port_type.as_str(),
                     port_type_label: port.port_type.label(),
                     shape: port_shape(port.port_type),
+                    orbit_offset_y,
                     pending,
                     compatible,
                 };
@@ -392,10 +357,13 @@ fn render_nodes(
             let has_compatible_port = inputs.iter().any(|p| p.compatible == Some(true));
             RenderedNode {
                 id: node.id.clone(),
+                index_label: format!("{:02}", idx + 1),
                 kind: node.kind,
                 kind_str: node.kind.as_str(),
                 kind_title: node.kind.title(),
                 shape: node_shape(node.kind),
+                shape_path: signature_path(node.kind),
+                card_height: node_card_height(node),
                 lobes,
                 asym,
                 label: node.label.clone(),
@@ -440,6 +408,7 @@ fn render_edge_list(
 #[component]
 fn WorkflowPortButton(
     port: RenderedPort,
+    #[props(default = false)] orbit: bool,
     on_activate: EventHandler<(String, String, PortDir)>,
 ) -> Element {
     let morph = use_morph(MorphCategory::Icons);
@@ -461,6 +430,9 @@ fn WorkflowPortButton(
     } else {
         "v-node__port v-workflow__port is-in"
     });
+    if orbit {
+        class.push_str(" is-orbit");
+    }
     if is_out && port.pending {
         class.push_str(" is-pending");
     } else if port.compatible == Some(true) {
@@ -480,6 +452,14 @@ fn WorkflowPortButton(
         )
     };
     let title = format!("{} ({})", port.label, port.port_type_label);
+    let port_style = orbit.then(|| {
+        let side = if is_out {
+            "calc(50% + 48px)"
+        } else {
+            "calc(50% - 48px)"
+        };
+        format!("left:{side};top:{}px;", 54 + port.orbit_offset_y)
+    });
     let node_id = port.node_id.clone();
     let port_id = port.port_id.clone();
 
@@ -487,6 +467,7 @@ fn WorkflowPortButton(
         button {
             r#type: "button",
             class: "{class}",
+            style: port_style,
             "data-slot": "workflow-editor-port",
             "data-testid": "wf-ed-port-{port.node_id}-{port.port_id}",
             "data-node-id": "{port.node_id}",
@@ -496,9 +477,9 @@ fn WorkflowPortButton(
             "data-compatible": compat_attr,
             "data-pending": (is_out && port.pending).then_some("true"),
             "data-state": "{state}",
-            "data-morph": "stroke",
-            "data-tier": "tile",
-            "data-sw": (is_out && port.pending || port.compatible == Some(true)).then_some("2"),
+            "data-morph": if orbit { "none" } else { "stroke" },
+            "data-tier": (!orbit).then_some("tile"),
+            "data-sw": (!orbit && (is_out && port.pending || port.compatible == Some(true))).then_some("2"),
             aria_pressed: if is_out {
                 Some(if port.pending { "true" } else { "false" })
             } else {
@@ -512,15 +493,19 @@ fn WorkflowPortButton(
                 ev.stop_propagation();
                 on_activate.call((node_id.clone(), port_id.clone(), dir));
             },
-            if !is_out {
-                span { class: "v-node__port-socket", aria_hidden: "true",
-                    Shape { name: port.shape, class: "v-node__port-shape" }
+            if orbit {
+                span { class: "v-node__port-socket is-orbit", aria_hidden: "true" }
+            } else {
+                if !is_out {
+                    span { class: "v-node__port-socket", aria_hidden: "true",
+                        Shape { name: port.shape, class: "v-node__port-shape" }
+                    }
                 }
-            }
-            span { class: "v-node__port-text", "{port.label}" }
-            if is_out {
-                span { class: "v-node__port-socket", aria_hidden: "true",
-                    Shape { name: port.shape, class: "v-node__port-shape" }
+                span { class: "v-node__port-text", "{port.label}" }
+                if is_out {
+                    span { class: "v-node__port-socket", aria_hidden: "true",
+                        Shape { name: port.shape, class: "v-node__port-shape" }
+                    }
                 }
             }
         }
@@ -528,36 +513,95 @@ fn WorkflowPortButton(
 }
 
 #[component]
+fn WorkflowCaptionChip(
+    port: RenderedPort,
+    on_activate: EventHandler<(String, String, PortDir)>,
+) -> Element {
+    let dir = port.dir;
+    let is_out = dir == PortDir::Out;
+    let compat_attr = port.compatible.map(|ok| if ok { "true" } else { "false" });
+    let mut class = String::from("v-node__caption-chip");
+    if is_out && port.pending {
+        class.push_str(" is-pending");
+    } else if port.compatible == Some(true) {
+        class.push_str(" is-compatible");
+    } else if port.compatible == Some(false) {
+        class.push_str(" is-incompatible");
+    }
+    let node_id = port.node_id.clone();
+    let port_id = port.port_id.clone();
+    rsx! {
+        button {
+            r#type: "button",
+            class: "{class}",
+            "data-port-type": "{port.port_type_str}",
+            "data-compatible": compat_attr,
+            "data-pending": (is_out && port.pending).then_some("true"),
+            onpointerdown: move |ev: PointerEvent| ev.stop_propagation(),
+            onclick: move |ev: MouseEvent| {
+                ev.stop_propagation();
+                on_activate.call((node_id.clone(), port_id.clone(), dir));
+            },
+            if !is_out {
+                span { aria_hidden: "true", "→" }
+            }
+            span { "{port.label}" }
+            if is_out {
+                span { aria_hidden: "true", "→" }
+            }
+        }
+    }
+}
+
+#[component]
 fn WorkflowNodeCard(
+    uid: String,
     node: RenderedNode,
-    theme_surface: Option<SurfaceStyle>,
-    node_shapes: NodeShapeMode,
+    effective_surface: Option<SurfaceStyle>,
+    node_style: NodeStyle,
+    show_shape_token: bool,
+    background_shape: NodeBackgroundShape,
     on_pointer_down: EventHandler<(String, PointerEvent)>,
     on_select: EventHandler<String>,
     on_port_activate: EventHandler<(String, String, PortDir)>,
 ) -> Element {
     let morph = use_morph(MorphCategory::Cards);
     let press = use_flow_press();
-    let effective_surface = node_surface_style(node.kind, theme_surface, node_shapes);
+    let is_token_mode = node_style == NodeStyle::ShapeToken && show_shape_token;
+    let is_merged_mode = node_style == NodeStyle::MergedCorner;
+    let is_atelier_mode = node_style == NodeStyle::Atelier;
+    let is_medallion_mode = node_style == NodeStyle::Medallion;
+    let is_capsule_fallback = node_style == NodeStyle::ShapeToken && !show_shape_token;
     let has_cut_face = effective_surface.is_some_and(SurfaceStyle::uses_polygon_face);
     let disables_morph = effective_surface.is_some_and(SurfaceStyle::disables_morph);
-    let allow_morph = !disables_morph;
-    let corners_attr = effective_surface.and_then(|s| {
-        if s.uses_polygon_face() {
-            Some("cut")
-        } else if s.corners.is_asymmetric() {
-            Some("asymmetric")
-        } else if s.corners.is_uniform_square() {
-            Some("square")
-        } else {
-            None
-        }
-    });
-    let node_style = match effective_surface {
-        Some(s) => format!("left:{}px;top:{}px;{}", node.x, node.y, s.inline_style()),
-        None => format!("left:{}px;top:{}px;", node.x, node.y),
-    };
+    let uses_custom_svg_shell = is_merged_mode || is_atelier_mode || is_token_mode;
+    let allow_morph = !uses_custom_svg_shell && !has_cut_face && !disables_morph;
+    let corners_attr = surface_corners_attr(effective_surface);
+    let card_w = f64::from(NODE_WIDTH);
+    let card_h = node.card_height;
+    let card_h_f = f64::from(card_h);
+
+    let shape_id = format!("{uid}-{}-shape", node.id);
+    let piece_id = format!("{uid}-{}-piece", node.id);
+    let glaze_id = format!("{uid}-{}-glaze", node.id);
+    let outline_id = format!("{uid}-{}-outline", node.id);
+    let clip_id = format!("{uid}-{}-clip", node.id);
+
     let mut class = String::from("v-node v-workflow__node");
+    if is_merged_mode {
+        class.push_str(" is-merged");
+    } else if is_token_mode {
+        class.push_str(" is-token-node");
+    } else if is_atelier_mode {
+        class.push_str(" is-atelier");
+    } else {
+        class.push_str(" is-medallion");
+    }
+    if show_shape_token {
+        class.push_str(" has-token");
+    } else {
+        class.push_str(" no-token");
+    }
     if node.selected {
         class.push_str(" is-selected");
     }
@@ -567,6 +611,21 @@ fn WorkflowNodeCard(
     if node.has_compatible_port {
         class.push_str(" is-connect-target");
     }
+    let surface_inline_style = effective_surface.map_or_else(
+        || RESET_SURFACE_STYLE.to_string(),
+        SurfaceStyle::inline_style,
+    );
+    let node_inline_style = if is_token_mode {
+        format!(
+            "left:{}px;top:{}px;width:{NODE_WIDTH}px;height:auto;{surface_inline_style}",
+            node.x, node.y
+        )
+    } else {
+        format!(
+            "left:{}px;top:{}px;width:{NODE_WIDTH}px;height:{card_h}px;{surface_inline_style}",
+            node.x, node.y
+        )
+    };
     let selected_str = if node.selected { "true" } else { "false" };
     let dragging_str = if node.dragging { "true" } else { "false" };
     let node_state = if node.dragging {
@@ -576,8 +635,16 @@ fn WorkflowNodeCard(
     } else {
         "rest"
     };
+    let show_token_str = if show_shape_token { "true" } else { "false" };
     let drag_id = node.id.clone();
     let select_id = node.id.clone();
+    let merged_geo = (is_merged_mode && show_shape_token)
+        .then(|| merged_corner_geometry(node.kind, effective_surface));
+    let merged_body_path = is_merged_mode
+        .then(|| card_outline_path(card_w, card_h_f, effective_surface, show_shape_token));
+    let atelier_body_path =
+        is_atelier_mode.then(|| card_outline_path(card_w, card_h_f, effective_surface, false));
+    let caption_style = is_token_mode.then(|| surface_inline_style.clone());
 
     rsx! {
         div {
@@ -585,10 +652,13 @@ fn WorkflowNodeCard(
             "data-slot": "workflow-editor-node",
             "data-testid": "wf-ed-node-{node.id}",
             "data-node-id": "{node.id}",
+            "data-node-index": "{node.index_label}",
             "data-node-kind": "{node.kind_str}",
-            "data-node-shape-mode": "{node_shapes.as_str()}",
+            "data-node-style": "{node_style.as_str()}",
+            "data-show-shape-token": "{show_token_str}",
+            "data-bg-shape": "{background_shape.as_str()}",
             "data-surface-role": effective_surface.map(|_| SurfaceRole::Panel.as_str()),
-            "data-surface-corners": corners_attr,
+            "data-surface-corners": "{corners_attr}",
             "data-surface-cut": has_cut_face.then_some("true"),
             "data-stable-hit": disables_morph.then_some(""),
             "data-selected": "{selected_str}",
@@ -603,53 +673,320 @@ fn WorkflowNodeCard(
             "data-asym": allow_morph.then_some(node.asym),
             "data-x": "{node.x}",
             "data-y": "{node.y}",
-            style: "{node_style}",
+            style: "{node_inline_style}",
             onmounted: move |event: MountedEvent| {
                 morph.call(event.clone());
                 press.call(event);
             },
             onpointerdown: move |ev: PointerEvent| on_pointer_down.call((drag_id.clone(), ev)),
-            {render_surface_face(has_cut_face)}
-            div { class: "v-node__backdrop", aria_hidden: "true",
-                Shape { name: node.shape, class: "v-node__watermark" }
-            }
-            div { class: "v-node__header", "data-part": "header",
-                button {
-                    r#type: "button",
-                    class: "v-node__select",
-                    "data-part": "select",
-                    aria_pressed: "{selected_str}",
-                    onclick: move |_| on_select.call(select_id.clone()),
-                    span { class: "v-node__crest", aria_hidden: "true",
-                        Shape { name: node.shape, class: "v-node__crest-shape" }
+
+            if is_merged_mode {
+                svg {
+                    class: "v-node__shell",
+                    width: "{NODE_WIDTH}",
+                    height: "{card_h}",
+                    view_box: "0 0 {NODE_WIDTH} {card_h}",
+                    "aria-hidden": "true",
+                    "focusable": "false",
+                    defs {
+                        if show_shape_token {
+                            path { id: "{shape_id}", d: "{node.shape_path}" }
+                        }
+                        g { id: "{piece_id}",
+                            if let Some(body_d) = &merged_body_path {
+                                path { class: "v-node__union-body", d: "{body_d}" }
+                            }
+                            if let Some(geo) = &merged_geo {
+                                r#use {
+                                    href: "#{shape_id}",
+                                    transform: "translate({geo.cx:.2} {geo.cy:.2}) scale({geo.outer_scale:.4}) translate(-50 -50)",
+                                    stroke: "currentColor",
+                                    stroke_width: format!("calc(var(--wf-rim-w) + {:.3}px)", geo.collar_extra_stroke),
+                                    stroke_linejoin: "round",
+                                }
+                                path { class: "v-node__union-join", d: "{geo.top_join}" }
+                                path { class: "v-node__union-join", d: "{geo.left_join}" }
+                            }
+                        }
+                        if show_shape_token {
+                            linearGradient { id: "{glaze_id}", x1: "0%", y1: "0%", x2: "20%", y2: "100%",
+                                stop { offset: "0%", stop_color: "#ffffff", stop_opacity: "0.42" }
+                                stop { offset: "48%", stop_color: "#ffffff", stop_opacity: "0" }
+                                stop { offset: "100%", stop_color: "var(--wf-pigment-deep)", stop_opacity: "0.44" }
+                            }
+                        }
                     }
-                    span { class: "v-node__heading",
-                        span { class: "v-node__kind", "{node.kind_title}" }
-                        span { class: "v-node__label", "{node.label}" }
+                    g {
+                        class: "v-node__union-edge",
+                        stroke: "currentColor",
+                        stroke_width: "var(--wf-rim-w)",
+                        stroke_linejoin: "round",
+                        fill: "var(--v-paper)",
+                        r#use { href: "#{piece_id}" }
+                    }
+                    r#use {
+                        class: "v-node__union-fill",
+                        href: "#{piece_id}",
+                        fill: "var(--v-paper)",
+                        color: "var(--v-paper)",
+                        style: "--wf-rim-w:0px",
+                    }
+                    if let Some(geo) = &merged_geo {
+                        g {
+                            class: "v-node__inlay",
+                            transform: "translate({geo.cx:.2} {geo.cy:.2}) scale({geo.inlay_scale:.4}) translate(-50 -50)",
+                            r#use { href: "#{shape_id}", fill: "var(--wf-pigment)" }
+                            r#use { href: "#{shape_id}", fill: "url(#{glaze_id})" }
+                        }
                     }
                 }
-            }
-            div { class: "v-node__ports",
-                div { class: "v-node__port-col is-in",
-                    for port in node.inputs {
+                if let Some(geo) = &merged_geo {
+                    span {
+                        class: "v-node__token-icon is-merged",
+                        style: "left:{geo.cx:.1}px;top:{geo.cy:.1}px;",
+                        aria_hidden: "true",
+                        {render_node_icon(node.kind, IconSize::Default)}
+                    }
+                }
+            } else if is_atelier_mode {
+                svg {
+                    class: "v-node__atelier-stock",
+                    width: "{NODE_WIDTH}",
+                    height: "{card_h}",
+                    view_box: "0 0 {NODE_WIDTH} {card_h}",
+                    "aria-hidden": "true",
+                    "focusable": "false",
+                    defs {
+                        if let Some(body_d) = &atelier_body_path {
+                            path { id: "{outline_id}", d: "{body_d}" }
+                        }
+                        clipPath { id: "{clip_id}",
+                            r#use { href: "#{outline_id}" }
+                        }
+                        if show_shape_token {
+                            path { id: "{shape_id}", d: "{node.shape_path}" }
+                        }
+                    }
+                    r#use { class: "v-node__atelier-echo", href: "#{outline_id}", x: "5", y: "6" }
+                    r#use { class: "v-node__atelier-face", href: "#{outline_id}" }
+                    if show_shape_token {
+                        g { clip_path: "url(#{clip_id})",
+                            g { transform: "translate({NODE_WIDTH + 10} 58)",
+                                for (j, scale) in [1.9_f64, 1.62, 1.34, 1.06, 0.78].into_iter().enumerate() {
+                                    r#use {
+                                        class: "v-node__atelier-wash",
+                                        href: "#{shape_id}",
+                                        transform: "scale({scale:.2}) translate(-50 -50)",
+                                        style: if j == 0 { "fill:var(--wf-pigment-soft);" } else { "fill:none;" },
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if show_shape_token {
+                    div { class: "v-node__wax-seal", aria_hidden: "true",
+                        svg {
+                            class: "v-node__seal-svg",
+                            view_box: "0 0 100 100",
+                            "focusable": "false",
+                            path {
+                                d: "{node.shape_path}",
+                                fill: "var(--wf-pigment-deep)",
+                                stroke: "var(--wf-pigment-deep)",
+                                stroke_width: "2",
+                                transform: "translate(1.5 3.5)",
+                            }
+                            path {
+                                d: "{node.shape_path}",
+                                fill: "var(--wf-pigment)",
+                                stroke: "color-mix(in oklab, var(--wf-pigment-deep) 74%, var(--v-ink))",
+                                stroke_width: "1.5",
+                            }
+                            path {
+                                d: "{node.shape_path}",
+                                fill: "none",
+                                stroke: "#ffffff",
+                                stroke_opacity: "0.52",
+                                stroke_width: "1.4",
+                                transform: "translate(5 5) scale(0.9)",
+                            }
+                        }
+                        span { class: "v-node__token-icon is-seal",
+                            {render_node_icon(node.kind, IconSize::Default)}
+                        }
+                    }
+                }
+            } else if is_token_mode {
+                div { class: "v-node__token-head",
+                    svg {
+                        class: "v-node__token-svg",
+                        view_box: "0 0 100 100",
+                        "aria-hidden": "true",
+                        "focusable": "false",
+                        defs {
+                            path { id: "{shape_id}", d: "{node.shape_path}" }
+                            linearGradient { id: "{glaze_id}", x1: "18%", y1: "0%", x2: "68%", y2: "100%",
+                                stop { offset: "0%", stop_color: "#ffffff", stop_opacity: "0.38" }
+                                stop { offset: "48%", stop_color: "#ffffff", stop_opacity: "0" }
+                                stop { offset: "100%", stop_color: "var(--wf-pigment-deep)", stop_opacity: "0.46" }
+                            }
+                        }
+                        r#use { class: "v-node__token-echo", href: "#{shape_id}" }
+                        g { class: "v-node__token-sculpture", stroke_linejoin: "round",
+                            r#use {
+                                href: "#{shape_id}",
+                                transform: "translate(2 4)",
+                                fill: "var(--wf-pigment-deep)",
+                                stroke: "var(--wf-rim-ink)",
+                                stroke_width: "1.4",
+                            }
+                            r#use {
+                                href: "#{shape_id}",
+                                fill: "var(--wf-pigment)",
+                                stroke: "var(--wf-rim-ink)",
+                                stroke_width: "1.4",
+                            }
+                            r#use { href: "#{shape_id}", fill: "url(#{glaze_id})" }
+                        }
+                    }
+                    span { class: "v-node__token-icon is-sculpted", aria_hidden: "true",
+                        {render_node_icon(node.kind, IconSize::Lg)}
+                    }
+                    for port in node.inputs.clone() {
                         WorkflowPortButton {
-                            key: "{port.node_id}-{port.port_id}",
+                            key: "orb-{port.node_id}-{port.port_id}",
                             port,
+                            orbit: true,
+                            on_activate: on_port_activate,
+                        }
+                    }
+                    for port in node.outputs.clone() {
+                        WorkflowPortButton {
+                            key: "orb-{port.node_id}-{port.port_id}",
+                            port,
+                            orbit: true,
                             on_activate: on_port_activate,
                         }
                     }
                 }
-                div { class: "v-node__port-col is-out",
-                    for port in node.outputs {
-                        WorkflowPortButton {
-                            key: "{port.node_id}-{port.port_id}",
-                            port,
-                            on_activate: on_port_activate,
+            } else {
+                {render_surface_face(has_cut_face)}
+                if is_medallion_mode && show_shape_token {
+                    div { class: "v-node__medallion", aria_hidden: "true",
+                        svg {
+                            class: "v-node__medallion-svg",
+                            view_box: "0 0 100 100",
+                            "focusable": "false",
+                            defs {
+                                linearGradient { id: "{glaze_id}", x1: "0%", y1: "0%", x2: "25%", y2: "100%",
+                                    stop { offset: "0%", stop_color: "#ffffff", stop_opacity: "0.42" }
+                                    stop { offset: "50%", stop_color: "#ffffff", stop_opacity: "0" }
+                                    stop { offset: "100%", stop_color: "var(--wf-pigment-deep)", stop_opacity: "0.44" }
+                                }
+                            }
+                            path {
+                                d: "{node.shape_path}",
+                                fill: "var(--wf-pigment-deep)",
+                                transform: "translate(1.5 3.5)",
+                            }
+                            path { d: "{node.shape_path}", fill: "var(--wf-pigment)" }
+                            path { d: "{node.shape_path}", fill: "url(#{glaze_id})" }
+                        }
+                        span { class: "v-node__token-icon is-medallion",
+                            {render_node_icon(node.kind, IconSize::Default)}
                         }
                     }
                 }
             }
-            p { class: "v-node__meta", "{node.id} · ({node.x}, {node.y})" }
+
+            if is_token_mode {
+                div {
+                    class: "v-node__caption",
+                    "data-surface-role": effective_surface.map(|_| SurfaceRole::Panel.as_str()),
+                    "data-surface-corners": "{corners_attr}",
+                    "data-surface-cut": has_cut_face.then_some("true"),
+                    style: caption_style,
+                    {render_surface_face(has_cut_face)}
+                    div { class: "v-node__header", "data-part": "header",
+                        button {
+                            r#type: "button",
+                            class: "v-node__select",
+                            "data-part": "select",
+                            aria_pressed: "{selected_str}",
+                            onclick: move |_| on_select.call(select_id.clone()),
+                            span { class: "v-node__heading",
+                                span { class: "v-node__kind",
+                                    span { class: "v-node__index", "{node.index_label}" }
+                                    span { class: "v-node__dash", aria_hidden: "true" }
+                                    "{node.kind_title}"
+                                }
+                                span { class: "v-node__label", "{node.label}" }
+                            }
+                        }
+                    }
+                    div { class: "v-node__caption-ports",
+                        for port in node.inputs {
+                            WorkflowCaptionChip {
+                                key: "chip-{port.node_id}-{port.port_id}",
+                                port,
+                                on_activate: on_port_activate,
+                            }
+                        }
+                        for port in node.outputs {
+                            WorkflowCaptionChip {
+                                key: "chip-{port.node_id}-{port.port_id}",
+                                port,
+                                on_activate: on_port_activate,
+                            }
+                        }
+                    }
+                }
+            } else {
+                div { class: "v-node__header", "data-part": "header",
+                    button {
+                        r#type: "button",
+                        class: "v-node__select",
+                        "data-part": "select",
+                        aria_pressed: "{selected_str}",
+                        onclick: move |_| on_select.call(select_id.clone()),
+                        if !show_shape_token || is_capsule_fallback {
+                            span { class: "v-node__inline-badge", aria_hidden: "true",
+                                {render_node_icon(node.kind, IconSize::Sm)}
+                            }
+                        }
+                        span { class: "v-node__heading",
+                            span { class: "v-node__kind",
+                                span { class: "v-node__index", "{node.index_label}" }
+                                span { class: "v-node__dash", aria_hidden: "true" }
+                                "{node.kind_title}"
+                            }
+                            span { class: "v-node__label", "{node.label}" }
+                        }
+                    }
+                }
+                div { class: "v-node__ports",
+                    div { class: "v-node__port-col is-in",
+                        for port in node.inputs {
+                            WorkflowPortButton {
+                                key: "{port.node_id}-{port.port_id}",
+                                port,
+                                on_activate: on_port_activate,
+                            }
+                        }
+                    }
+                    div { class: "v-node__port-col is-out",
+                        for port in node.outputs {
+                            WorkflowPortButton {
+                                key: "{port.node_id}-{port.port_id}",
+                                port,
+                                on_activate: on_port_activate,
+                            }
+                        }
+                    }
+                }
+                p { class: "v-node__meta", "{node.id} · ({node.x}, {node.y})" }
+            }
         }
     }
 }
@@ -814,9 +1151,18 @@ pub fn WorkflowEditor(
     /// Override the enclosing scope's surface geometry for nodes.
     #[props(default)]
     surface: Option<SurfaceStyle>,
-    /// Initial node corner mode (`Varied` by default; switchable live in the toolbar).
+    /// Initial node visual architecture (`MergedCorner` by default; switchable live in the toolbar).
     #[props(default)]
-    initial_node_shapes: NodeShapeMode,
+    initial_node_style: NodeStyle,
+    /// Whether nodes initially display their signature shape token (`true` by default).
+    #[props(default = true)]
+    initial_show_shape_token: bool,
+    /// Initial card/background corner geometry (`Theme` inherits the enclosing `ThemeScope`).
+    #[props(default)]
+    initial_background_shape: NodeBackgroundShape,
+    /// Initial canvas backdrop pattern (`Dots` by default).
+    #[props(default = PatternBackgroundVariant::Dots)]
+    initial_canvas_pattern: PatternBackgroundVariant,
     /// Accessible label for the interactive graph canvas region.
     #[props(into, default)]
     aria_label: Option<String>,
@@ -852,8 +1198,10 @@ pub fn WorkflowEditor(
     let mut selected_node = use_signal(|| seed_graph.peek().nodes.first().map(|n| n.id.clone()));
     let mut selected_edge = use_signal(|| None::<String>);
     let mut pending_port = use_signal(|| None::<(String, String)>);
-    let mut canvas_pattern = use_signal(|| PatternBackgroundVariant::Dots);
-    let mut node_shapes = use_signal(|| initial_node_shapes);
+    let mut canvas_pattern = use_signal(|| initial_canvas_pattern);
+    let mut node_style = use_signal(|| initial_node_style);
+    let mut show_shape_token = use_signal(|| initial_show_shape_token);
+    let mut background_shape = use_signal(|| initial_background_shape);
     let mut inspector_open = use_signal(|| true);
     let mut connect_source = use_signal(|| {
         seed_graph
@@ -1504,7 +1852,10 @@ pub fn WorkflowEditor(
     let current_src = connect_source();
     let current_dst = connect_target();
     let current_pattern = canvas_pattern();
-    let current_node_shapes = node_shapes();
+    let current_node_style = node_style();
+    let current_show_token = show_shape_token();
+    let current_bg_shape = background_shape();
+    let effective_surface = resolve_background_surface(current_bg_shape, resolved_surface);
     let current_inspector_open = inspector_open();
     let current_snapshot_text = snapshot_draft();
     let source_options = source_options();
@@ -1639,9 +1990,58 @@ pub fn WorkflowEditor(
                         "Reset"
                     }
                 }
-                ToolbarGroup { aria_label: "Canvas background and inspector",
+                ToolbarGroup { aria_label: "Node style, tokens, and canvas background",
+                    ButtonGroup {
+                        class: "v-workflow__style-group",
+                        "data-testid": "wf-ed-node-style",
+                        aria_label: "Node style",
+                        value: Some(current_node_style.as_str().to_string()),
+                        on_value_change: move |next: Option<String>| {
+                            if let Some(parsed) = next.as_deref().and_then(NodeStyle::parse) {
+                                node_style.set(parsed);
+                            }
+                        },
+                        for style_opt in NodeStyle::ALL {
+                            ButtonGroupItem {
+                                key: "{style_opt.as_str()}",
+                                "data-testid": "wf-ed-style-{style_opt.as_str()}",
+                                value: style_opt.as_str(),
+                                "{style_opt.label()}"
+                            }
+                        }
+                    }
+                    ToolbarToggle {
+                        class: "v-workflow__token-toggle",
+                        "data-testid": "wf-ed-toggle-shape-token",
+                        pressed: show_shape_token,
+                        on_pressed_change: move |next: bool| show_shape_token.set(next),
+                        AnimatedIcon { icon: icons::SHAPES, size: IconSize::Sm }
+                        "Shape token"
+                    }
+                    ButtonGroup {
+                        class: "v-workflow__bg-shape-group",
+                        "data-testid": "wf-ed-bg-shape",
+                        aria_label: "Background shape",
+                        value: Some(current_bg_shape.as_str().to_string()),
+                        on_value_change: move |next: Option<String>| {
+                            if let Some(parsed) =
+                                next.as_deref().and_then(NodeBackgroundShape::parse)
+                            {
+                                background_shape.set(parsed);
+                            }
+                        },
+                        for bg in NodeBackgroundShape::ALL {
+                            ButtonGroupItem {
+                                key: "{bg.as_str()}",
+                                "data-testid": "wf-ed-bg-{bg.as_str()}",
+                                value: bg.as_str(),
+                                "{bg.label()}"
+                            }
+                        }
+                    }
                     ButtonGroup {
                         class: "v-workflow__pattern-group",
+                        "data-testid": "wf-ed-canvas-pattern",
                         aria_label: "Canvas pattern",
                         value: Some(pattern_key(current_pattern).to_string()),
                         on_value_change: move |next: Option<String>| {
@@ -1654,25 +2054,6 @@ pub fn WorkflowEditor(
                                 key: "{label}",
                                 value: pattern_key(*variant),
                                 "{label}"
-                            }
-                        }
-                    }
-                    ButtonGroup {
-                        class: "v-workflow__shape-group",
-                        "data-testid": "wf-ed-node-shapes",
-                        aria_label: "Node shapes",
-                        value: Some(current_node_shapes.as_str().to_string()),
-                        on_value_change: move |next: Option<String>| {
-                            if let Some(parsed) = next.as_deref().and_then(NodeShapeMode::parse) {
-                                node_shapes.set(parsed);
-                            }
-                        },
-                        for mode in NodeShapeMode::ALL {
-                            ButtonGroupItem {
-                                key: "{mode.as_str()}",
-                                "data-testid": "wf-ed-shape-{mode.as_str()}",
-                                value: mode.as_str(),
-                                "{mode.label()}"
                             }
                         }
                     }
@@ -1748,6 +2129,7 @@ pub fn WorkflowEditor(
             // Workspace: recessed canvas + collapsible inspector
             div { class: "{workspace_class}",
                 WorkflowCanvas {
+                    uid: uid.clone(),
                     graph,
                     drag_preview,
                     dragging_node,
@@ -1755,8 +2137,10 @@ pub fn WorkflowEditor(
                     selected_edge,
                     pending_port,
                     canvas_pattern: current_pattern,
-                    theme_surface: resolved_surface,
-                    node_shapes: current_node_shapes,
+                    effective_surface,
+                    node_style: current_node_style,
+                    show_shape_token: current_show_token,
+                    background_shape: current_bg_shape,
                     canvas_aria_label,
                     on_pointer_down: on_node_pointer_down,
                     on_select: on_node_select,
@@ -1975,6 +2359,7 @@ pub fn WorkflowEditor(
 
 #[component]
 fn WorkflowCanvas(
+    uid: String,
     graph: Signal<WorkflowGraph>,
     drag_preview: Signal<Option<(String, i32, i32)>>,
     dragging_node: Memo<Option<String>>,
@@ -1982,8 +2367,10 @@ fn WorkflowCanvas(
     selected_edge: Signal<Option<String>>,
     pending_port: Signal<Option<(String, String)>>,
     canvas_pattern: PatternBackgroundVariant,
-    theme_surface: Option<SurfaceStyle>,
-    node_shapes: NodeShapeMode,
+    effective_surface: Option<SurfaceStyle>,
+    node_style: NodeStyle,
+    show_shape_token: bool,
+    background_shape: NodeBackgroundShape,
     canvas_aria_label: String,
     on_pointer_down: EventHandler<(String, PointerEvent)>,
     on_select: EventHandler<String>,
@@ -2012,6 +2399,8 @@ fn WorkflowCanvas(
         &current_preview,
         &current_selected_node,
         &current_selected_edge,
+        node_style,
+        show_shape_token,
     );
     let rendered_nodes = render_nodes(
         &current_graph,
@@ -2023,12 +2412,17 @@ fn WorkflowCanvas(
     drop(current_index);
     drop(current_graph);
 
+    let show_token_str = if show_shape_token { "true" } else { "false" };
+
     rsx! {
         div {
             class: "v-workflow__canvas",
             "data-slot": "workflow-editor-canvas",
             "data-testid": "wf-ed-canvas",
-            "data-node-shape-mode": "{node_shapes.as_str()}",
+            "data-node-style": "{node_style.as_str()}",
+            "data-show-shape-token": "{show_token_str}",
+            "data-bg-shape": "{background_shape.as_str()}",
+            "data-canvas-pattern": "{pattern_key(canvas_pattern)}",
             "data-motion-quiet": if quiet { "true" } else { "false" },
             "data-connecting": if current_pending.is_some() { "true" } else { "false" },
             tabindex: "0",
@@ -2037,7 +2431,7 @@ fn WorkflowCanvas(
             PatternBackground {
                 variant: canvas_pattern,
                 spacing: 28.0,
-                opacity: 0.14,
+                opacity: 0.16,
                 class: "v-workflow__pattern",
             }
             div {
@@ -2057,10 +2451,8 @@ fn WorkflowCanvas(
                             "data-port-type": "{edge.port_type_str}",
                             "data-selected": if edge.selected { "true" } else { "false" },
                             "data-active": if edge.active { "true" } else { "false" },
-                            path {
-                                class: "v-workflow__edge-halo",
-                                d: "{edge.path}",
-                            }
+                            path { class: "v-workflow__edge-halo", d: "{edge.path}" }
+                            path { class: "v-workflow__edge-cord", d: "{edge.path}" }
                             path {
                                 class: if edge.selected {
                                     "v-workflow__edge is-selected"
@@ -2074,11 +2466,16 @@ fn WorkflowCanvas(
                                 "data-port-type": "{edge.port_type_str}",
                                 d: "{edge.path}",
                             }
-                            if edge.active && !quiet {
+                            if !quiet {
                                 path {
                                     class: "v-workflow__edge-flow",
                                     d: "{edge.path}",
                                 }
+                            }
+                            path {
+                                class: "v-workflow__edge-arrow",
+                                d: "M-3 -4.5 2 0 -3 4.5",
+                                transform: "{edge.arrow_transform}",
                             }
                             circle {
                                 class: "v-workflow__edge-cap",
@@ -2099,9 +2496,12 @@ fn WorkflowCanvas(
                 for node in rendered_nodes {
                     WorkflowNodeCard {
                         key: "{node.id}",
+                        uid: uid.clone(),
                         node,
-                        theme_surface,
-                        node_shapes,
+                        effective_surface,
+                        node_style,
+                        show_shape_token,
+                        background_shape,
                         on_pointer_down,
                         on_select,
                         on_port_activate,

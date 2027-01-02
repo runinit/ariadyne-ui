@@ -16,7 +16,7 @@ static WORKFLOW_EDITOR_GUIDE: ComponentGuide = ComponentGuide {
         "Enable the opt-in `workflow-editor` Cargo feature (`default-features = false, features = [\"workflow-editor\"]`) so minimal and core consumers pay zero compile or Wasm cost.",
         "Pass `initial_graph` for uncontrolled local editing or `graph: Signal<WorkflowGraph>` for application-owned state; subscribe to `on_change` to observe every committed mutation.",
         "Set `show_header: false` and `show_snapshot_panel: false` when embedding the interactive canvas and inspector inside an existing application workspace.",
-        "Use `initial_node_shapes` (`NodeShapeMode::Uniform` or `Varied`) to match node corners uniformly or with subtle per-kind variation derived from the active theme's `SurfaceStyle`; pass `surface` to override the enclosing `ThemeScope`.",
+        "Use `initial_node_style` (`NodeStyle::MergedCorner`, `ShapeToken`, `Medallion`, or `Atelier`) to switch node silhouettes, `initial_show_shape_token` to disable or enable shape tokens, `initial_background_shape` (`Theme`, `Round`, `Soft`, `Square`, or `Cut`) to override card corners, and `initial_canvas_pattern` (`Dots`, `Contours`, `Pebbles`, `Grid`, or `None`) for the canvas backdrop.",
         "The codec uses manual `serde_json::Value` parsing (`WORKFLOW_SNAPSHOT_VERSION = 1`) and rejects unknown versions, duplicate IDs, dangling endpoints, type mismatches, and cycles without mutating the active graph.",
     ],
     accessibility: &[
@@ -31,7 +31,8 @@ static WORKFLOW_EDITOR_GUIDE: ComponentGuide = ComponentGuide {
         "WorkflowNode",
         "WorkflowEdge",
         "NodeKind",
-        "NodeShapeMode",
+        "NodeStyle",
+        "NodeBackgroundShape",
         "PortDir",
         "PortType",
         "PortSpec",
@@ -45,7 +46,9 @@ static WORKFLOW_EDITOR_GUIDE: ComponentGuide = ComponentGuide {
         "encode_snapshot",
         "decode_snapshot",
         "clamp_position",
+        "node_card_height",
         "port_anchor_at",
+        "port_anchor_for_style",
         "edge_bezier_path",
         "parse_port_ref",
     ],
@@ -76,7 +79,7 @@ pub(crate) fn render(name: &str, config: &PreviewConfig, compact: bool) -> Eleme
 pub(crate) fn code(_name: &str, config: &PreviewConfig) -> String {
     let embedded = config.variant == "embedded";
     format!(
-        r#"use ariadyne_ui::ui::{{NodeShapeMode, WorkflowEditor, WorkflowGraph}};
+        r#"use ariadyne_ui::ui::{{NodeBackgroundShape, NodeStyle, PatternBackgroundVariant, WorkflowEditor, WorkflowGraph}};
 use dioxus::prelude::*;
 
 #[component]
@@ -85,7 +88,10 @@ pub fn WorkflowEditorExample() -> Element {{
     rsx! {{
         WorkflowEditor {{
             initial_graph: WorkflowGraph::sample(),
-            initial_node_shapes: NodeShapeMode::Varied,
+            initial_node_style: NodeStyle::MergedCorner,
+            initial_show_shape_token: true,
+            initial_background_shape: NodeBackgroundShape::Theme,
+            initial_canvas_pattern: PatternBackgroundVariant::Dots,
             show_header: {show_chrome},
             show_snapshot_panel: {show_chrome},
             on_change: move |next: WorkflowGraph| node_count.set(next.nodes.len()),

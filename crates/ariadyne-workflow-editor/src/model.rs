@@ -8,51 +8,63 @@ pub const CANVAS_WIDTH: i32 = 1400;
 /// Logical height of the scrollable editor canvas in CSS pixels.
 pub const CANVAS_HEIGHT: i32 = 760;
 /// Fixed visual width of a workflow node card in CSS pixels.
-pub const NODE_WIDTH: i32 = 220;
+pub const NODE_WIDTH: i32 = 244;
 /// Approximate visual height of a workflow node card used for clamping inside canvas bounds.
-pub const NODE_HEIGHT: i32 = 148;
+pub const NODE_HEIGHT: i32 = 158;
 /// Maximum permitted node `x` coordinate.
 pub const MAX_NODE_X: i32 = CANVAS_WIDTH - NODE_WIDTH;
 /// Maximum permitted node `y` coordinate.
 pub const MAX_NODE_Y: i32 = CANVAS_HEIGHT - NODE_HEIGHT;
 /// Vertical offset from a node's top edge to the vertical center of its first port row.
 ///
-/// Matches `.v-node` top border (1px) + `.v-node__header` (43px) + `.v-node__ports` top padding
-/// (`--s-1` = 4px) + half of a port row (`--s-8` / 2 = 16px).
-pub const PORT_TOP_OFFSET: i32 = 64;
+/// Matches `.v-node__header` (58px) + `.v-node__ports` top padding (`--s-1` = 4px) + half of a
+/// port row (`--s-8` / 2 = 16px).
+pub const PORT_TOP_OFFSET: i32 = 78;
 /// Vertical pitch between consecutive port rows of the same direction (`--s-8` = 32px).
 pub const PORT_ROW_HEIGHT: i32 = 32;
 
-/// Controls whether workflow nodes share uniform theme card corners or subtle per-kind
-/// silhouettes derived from the active theme's [`SurfaceStyle`](ariadyne_foundation::surface::SurfaceStyle).
+/// Visual architecture used to render each workflow node on the canvas.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum NodeShapeMode {
-    /// Uniform cards matching the enclosing theme's panel surface geometry.
-    Uniform,
-    /// Slightly varied per-kind silhouettes matching the active theme's shape style (default).
+pub enum NodeStyle {
+    /// Unified single-piece card whose top-left corner merges into the 1:1 shape token (default).
     #[default]
-    Varied,
+    MergedCorner,
+    /// Sculpted 1:1 shape token with orbiting port beads and a detached editorial caption below.
+    ShapeToken,
+    /// Theme-matched editorial capsule with a protruding upper-left ceramic shape medallion.
+    Medallion,
+    /// Paper-cut specimen card with offset pastel backing plate, contour wash, and corner seal.
+    Atelier,
 }
 
-impl NodeShapeMode {
-    /// Ordered list of all node shape modes for toolbar rendering.
-    pub const ALL: [Self; 2] = [Self::Uniform, Self::Varied];
+impl NodeStyle {
+    /// Ordered list of all node styles for toolbar rendering.
+    pub const ALL: [Self; 4] = [
+        Self::MergedCorner,
+        Self::ShapeToken,
+        Self::Medallion,
+        Self::Atelier,
+    ];
 
-    /// Stable lowercase identifier emitted in `data-node-shape-mode`.
+    /// Stable lowercase identifier emitted in `data-node-style`.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
-            Self::Uniform => "uniform",
-            Self::Varied => "varied",
+            Self::MergedCorner => "merged-corner",
+            Self::ShapeToken => "shape-token",
+            Self::Medallion => "medallion",
+            Self::Atelier => "atelier",
         }
     }
 
-    /// Parses a lowercase node shape mode token.
+    /// Parses a lowercase node style token.
     #[must_use]
     pub fn parse(raw: &str) -> Option<Self> {
         match raw {
-            "uniform" => Some(Self::Uniform),
-            "varied" => Some(Self::Varied),
+            "merged-corner" => Some(Self::MergedCorner),
+            "shape-token" => Some(Self::ShapeToken),
+            "medallion" => Some(Self::Medallion),
+            "atelier" => Some(Self::Atelier),
             _ => None,
         }
     }
@@ -61,8 +73,74 @@ impl NodeShapeMode {
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
-            Self::Uniform => "Uniform",
-            Self::Varied => "Varied",
+            Self::MergedCorner => "Merged",
+            Self::ShapeToken => "Tokens",
+            Self::Medallion => "Medallions",
+            Self::Atelier => "Atelier",
+        }
+    }
+}
+
+/// Configurable outer corner geometry for workflow node cards/backgrounds.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum NodeBackgroundShape {
+    /// Inherit the enclosing theme scope's resolved surface geometry (default).
+    #[default]
+    Theme,
+    /// Generous rounded corners (`20px`).
+    Round,
+    /// Subtle soft corners (`8px`).
+    Soft,
+    /// Crisp square corners (`0px`).
+    Square,
+    /// Architectural 45-degree chamfered corners (`12px`).
+    Cut,
+}
+
+impl NodeBackgroundShape {
+    /// Ordered list of all background shape options for toolbar rendering.
+    pub const ALL: [Self; 5] = [
+        Self::Theme,
+        Self::Round,
+        Self::Soft,
+        Self::Square,
+        Self::Cut,
+    ];
+
+    /// Stable lowercase identifier emitted in `data-bg-shape`.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Theme => "theme",
+            Self::Round => "round",
+            Self::Soft => "soft",
+            Self::Square => "square",
+            Self::Cut => "cut",
+        }
+    }
+
+    /// Parses a lowercase background shape token.
+    #[must_use]
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "theme" => Some(Self::Theme),
+            "round" => Some(Self::Round),
+            "soft" => Some(Self::Soft),
+            "square" => Some(Self::Square),
+            "cut" => Some(Self::Cut),
+            _ => None,
+        }
+    }
+
+    /// Short display label shown in the toolbar selector.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Theme => "Theme",
+            Self::Round => "Round",
+            Self::Soft => "Soft",
+            Self::Square => "Square",
+            Self::Cut => "Cut",
         }
     }
 }
@@ -497,8 +575,8 @@ impl WorkflowGraph {
                 kind: NodeKind::Trigger,
                 label: "Webhook Trigger".to_string(),
                 description: "Starts the graph when an incoming webhook event arrives.".to_string(),
-                x: 24,
-                y: 72,
+                x: 64,
+                y: 92,
                 ports: NodeKind::Trigger.default_ports(),
             },
             WorkflowNode {
@@ -506,8 +584,8 @@ impl WorkflowGraph {
                 kind: NodeKind::Transform,
                 label: "Normalize Payload".to_string(),
                 description: "Maps raw webhook fields into a typed data record.".to_string(),
-                x: 276,
-                y: 72,
+                x: 376,
+                y: 64,
                 ports: NodeKind::Transform.default_ports(),
             },
             WorkflowNode {
@@ -515,8 +593,8 @@ impl WorkflowGraph {
                 kind: NodeKind::Condition,
                 label: "Check Priority".to_string(),
                 description: "Routes high-priority records to the task branch.".to_string(),
-                x: 528,
-                y: 72,
+                x: 688,
+                y: 124,
                 ports: NodeKind::Condition.default_ports(),
             },
             WorkflowNode {
@@ -524,8 +602,8 @@ impl WorkflowGraph {
                 kind: NodeKind::Action,
                 label: "Dispatch Task".to_string(),
                 description: "Declares a downstream task payload (data-only preview).".to_string(),
-                x: 780,
-                y: 72,
+                x: 1000,
+                y: 84,
                 ports: NodeKind::Action.default_ports(),
             },
         ];
@@ -595,7 +673,7 @@ impl WorkflowGraph {
     fn next_free_position(&self, seed: u64) -> (i32, i32) {
         let col = ((seed.saturating_sub(1)) % 4) as i32;
         let row = ((seed.saturating_sub(1)) / 4) as i32;
-        let mut candidate = clamp_position(24 + col * 252, 72 + row * 192);
+        let mut candidate = clamp_position(64 + col * 312, 92 + row * 212);
         let mut tries = 0_i32;
         while tries < 24
             && self
@@ -867,6 +945,15 @@ pub fn clamp_position(x: i32, y: i32) -> (i32, i32) {
     (x.clamp(0, MAX_NODE_X), y.clamp(0, MAX_NODE_Y))
 }
 
+/// Computes the rendered card height for a node based on its port row count.
+#[must_use]
+pub fn node_card_height(node: &WorkflowNode) -> i32 {
+    let inputs = node.ports.iter().filter(|p| p.dir == PortDir::In).count();
+    let outputs = node.ports.iter().filter(|p| p.dir == PortDir::Out).count();
+    let rows = inputs.max(outputs).max(1) as i32;
+    94 + rows * PORT_ROW_HEIGHT
+}
+
 /// Computes the canvas anchor `(x, y)` for a port using an explicit node position override
 /// (used while dragging so SVG edges follow the live preview before history commit).
 #[must_use]
@@ -887,6 +974,39 @@ pub fn port_anchor_at(
     };
     let y = node_xy.1 + PORT_TOP_OFFSET + (row as i32) * PORT_ROW_HEIGHT;
     Some((x, y))
+}
+
+/// Computes the canvas anchor `(x, y)` for a port accounting for the active [`NodeStyle`] and
+/// whether the shape token is visible.
+#[must_use]
+pub fn port_anchor_for_style(
+    node: &WorkflowNode,
+    node_xy: (i32, i32),
+    port_id: &str,
+    style: NodeStyle,
+    show_shape_token: bool,
+) -> Option<(i32, i32)> {
+    if style == NodeStyle::ShapeToken && show_shape_token {
+        let target = node.port(port_id)?;
+        let same_dir: Vec<&PortSpec> = node
+            .ports
+            .iter()
+            .filter(|port| port.dir == target.dir)
+            .collect();
+        let row = same_dir.iter().position(|port| port.id == port_id)?;
+        let count = same_dir.len() as i32;
+        let dx = match target.dir {
+            PortDir::In => -48,
+            PortDir::Out => 48,
+        };
+        let dy = if count <= 1 {
+            0
+        } else {
+            -15 + (row as i32) * 30 / (count - 1).max(1)
+        };
+        return Some((node_xy.0 + NODE_WIDTH / 2 + dx, node_xy.1 + 56 + dy));
+    }
+    port_anchor_at(node, node_xy, port_id)
 }
 
 /// Builds a horizontal cubic Bezier SVG path string between two port anchor coordinates.
@@ -1053,13 +1173,53 @@ mod tests {
     }
 
     #[test]
-    fn node_shape_mode_round_trips_and_has_labels() {
-        assert_eq!(NodeShapeMode::default(), NodeShapeMode::Varied);
-        assert_eq!(NodeShapeMode::ALL.len(), 2);
-        for mode in NodeShapeMode::ALL {
-            assert_eq!(NodeShapeMode::parse(mode.as_str()), Some(mode));
-            assert!(!mode.label().is_empty());
+    fn node_style_and_background_shape_round_trip_and_anchor_geometry() {
+        assert_eq!(NodeStyle::default(), NodeStyle::MergedCorner);
+        assert_eq!(NodeStyle::ALL.len(), 4);
+        for style in NodeStyle::ALL {
+            assert_eq!(NodeStyle::parse(style.as_str()), Some(style));
+            assert!(!style.label().is_empty());
         }
-        assert_eq!(NodeShapeMode::parse("unknown"), None);
+        assert_eq!(NodeStyle::parse("unknown"), None);
+
+        assert_eq!(NodeBackgroundShape::default(), NodeBackgroundShape::Theme);
+        assert_eq!(NodeBackgroundShape::ALL.len(), 5);
+        for bg in NodeBackgroundShape::ALL {
+            assert_eq!(NodeBackgroundShape::parse(bg.as_str()), Some(bg));
+            assert!(!bg.label().is_empty());
+        }
+        assert_eq!(NodeBackgroundShape::parse("unknown"), None);
+
+        let graph = WorkflowGraph::sample();
+        let trigger = graph.node("node-1").unwrap();
+        let transform = graph.node("node-2").unwrap();
+        assert_eq!(node_card_height(trigger), 126);
+        assert_eq!(node_card_height(transform), 158);
+        assert_eq!(
+            port_anchor_for_style(trigger, (100, 100), "event", NodeStyle::MergedCorner, true),
+            port_anchor_at(trigger, (100, 100), "event")
+        );
+        assert_eq!(
+            port_anchor_for_style(trigger, (100, 100), "event", NodeStyle::ShapeToken, true),
+            Some((100 + NODE_WIDTH / 2 + 48, 156))
+        );
+        assert_eq!(
+            port_anchor_for_style(trigger, (100, 100), "event", NodeStyle::ShapeToken, false),
+            port_anchor_at(trigger, (100, 100), "event")
+        );
+        assert_eq!(
+            port_anchor_for_style(transform, (100, 100), "event", NodeStyle::ShapeToken, true),
+            Some((100 + NODE_WIDTH / 2 - 48, 141))
+        );
+        assert_eq!(
+            port_anchor_for_style(
+                transform,
+                (100, 100),
+                "record-in",
+                NodeStyle::ShapeToken,
+                true
+            ),
+            Some((100 + NODE_WIDTH / 2 - 48, 171))
+        );
     }
 }

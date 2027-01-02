@@ -4,8 +4,9 @@ use crate::common::render;
 use ariadyne_ui::{
     prelude::{SurfaceStyle, ThemeScope},
     ui::{
-        ConnectionError, NodeKind, NodeShapeMode, SnapshotError, WORKFLOW_SNAPSHOT_VERSION,
-        WorkflowEditor, WorkflowGraph, WorkflowHistory, decode_snapshot, encode_snapshot,
+        ConnectionError, NodeBackgroundShape, NodeKind, NodeStyle, PatternBackgroundVariant,
+        SnapshotError, WORKFLOW_SNAPSHOT_VERSION, WorkflowEditor, WorkflowGraph, WorkflowHistory,
+        decode_snapshot, encode_snapshot,
     },
 };
 use dioxus::prelude::*;
@@ -40,7 +41,10 @@ fn workflow_editor_renders_slots_aria_quoted_attrs_and_forwards_attrs() {
             r#"data-slot="copy-button""#,
             "v-node v-workflow__node",
             "v-node__port v-workflow__port",
-            r#"data-morph="both""#,
+            r#"data-node-style="merged-corner""#,
+            r#"data-show-shape-token="true""#,
+            r#"data-bg-shape="theme""#,
+            r#"data-morph="none""#,
             r#"data-testid="wf-ed-test-root""#,
             "host-extra",
             r#"role="status""#,
@@ -89,6 +93,21 @@ fn two_workflow_editor_instances_generate_distinct_control_ids() {
             "expected distinct wf-ed-*-{suffix} ids across instances"
         );
     }
+    let piece_ids: Vec<&str> = html
+        .match_indices(r#" id="wf-ed-"#)
+        .filter_map(|(idx, _)| {
+            let rest = &html[idx + 5..];
+            let end = rest.find('"')?;
+            let id = &rest[..end];
+            id.ends_with("-node-1-piece").then_some(id)
+        })
+        .collect();
+    assert_eq!(
+        piece_ids.len(),
+        2,
+        "expected 2 distinct SVG piece defs ids, got {piece_ids:?}"
+    );
+    assert_ne!(piece_ids[0], piece_ids[1]);
 }
 
 #[test]
@@ -171,74 +190,174 @@ fn workflow_editor_facade_model_codec_and_history_round_trip() {
     ));
 }
 
-#[test]
-fn node_shape_mode_matches_active_theme_surface_style() {
-    let varied = render(|| rsx! { WorkflowEditor {} });
-    assert_contains_all(
-        &varied,
-        &[
-            r#"data-testid="wf-ed-node-shapes""#,
-            r#"data-node-shape-mode="varied""#,
-            r#"data-surface-corners="asymmetric""#,
-            r#"data-morph="both""#,
-            r#"data-r="css""#,
-        ],
-    );
-    for forbidden in ["data-shape-path", "data-shape-fit"] {
-        assert!(
-            !varied.contains(forbidden),
-            "expected `{forbidden}` to be absent when matching theme surface style"
-        );
+fn render_editor(
+    initial_node_style: NodeStyle,
+    initial_show_shape_token: bool,
+    initial_background_shape: NodeBackgroundShape,
+    initial_canvas_pattern: PatternBackgroundVariant,
+) -> String {
+    #[derive(Clone, PartialEq, Props)]
+    struct HarnessProps {
+        style: NodeStyle,
+        show_token: bool,
+        bg: NodeBackgroundShape,
+        pattern: PatternBackgroundVariant,
     }
-
-    let uniform = render(|| {
+    #[component]
+    fn Harness(props: HarnessProps) -> Element {
         rsx! {
             WorkflowEditor {
-                initial_node_shapes: NodeShapeMode::Uniform,
+                initial_node_style: props.style,
+                initial_show_shape_token: props.show_token,
+                initial_background_shape: props.bg,
+                initial_canvas_pattern: props.pattern,
+            }
+        }
+    }
+    let mut dom = VirtualDom::new_with_props(
+        Harness,
+        HarnessProps {
+            style: initial_node_style,
+            show_token: initial_show_shape_token,
+            bg: initial_background_shape,
+            pattern: initial_canvas_pattern,
+        },
+    );
+    dom.rebuild_in_place();
+    dioxus_ssr::render(&dom)
+}
+
+#[test]
+fn node_styles_token_toggle_and_background_shape_render_distinct_shells() {
+    let merged = render(|| rsx! { WorkflowEditor {} });
+    assert_contains_all(
+        &merged,
+        &[
+            r#"data-testid="wf-ed-node-style""#,
+            r#"data-testid="wf-ed-toggle-shape-token""#,
+            r#"data-testid="wf-ed-bg-shape""#,
+            r#"data-testid="wf-ed-canvas-pattern""#,
+            r#"data-node-style="merged-corner""#,
+            r#"data-show-shape-token="true""#,
+            r#"data-bg-shape="theme""#,
+            "v-node__shell",
+            "v-node__inlay",
+            r#"data-morph="none""#,
+        ],
+    );
+
+    let tokens = render(|| {
+        rsx! {
+            WorkflowEditor {
+                initial_node_style: NodeStyle::ShapeToken,
             }
         }
     });
     assert_contains_all(
-        &uniform,
+        &tokens,
         &[
-            r#"data-node-shape-mode="uniform""#,
-            r#"data-morph="both""#,
-            r#"data-r="css""#,
+            r#"data-node-style="shape-token""#,
+            "v-node__token-svg",
+            "v-node__caption",
+            r#"data-morph="none""#,
         ],
     );
-    assert!(
-        !uniform.contains(r#"data-surface-corners="asymmetric""#),
-        "uniform mode must not emit asymmetric node corners on the default rounded theme"
+
+    let medallion = render(|| {
+        rsx! {
+            WorkflowEditor {
+                initial_node_style: NodeStyle::Medallion,
+            }
+        }
+    });
+    assert_contains_all(
+        &medallion,
+        &[
+            r#"data-node-style="medallion""#,
+            "v-node__medallion",
+            r#"data-morph="both""#,
+        ],
     );
 
-    let cut = render(|| {
+    let atelier = render(|| {
+        rsx! {
+            WorkflowEditor {
+                initial_node_style: NodeStyle::Atelier,
+            }
+        }
+    });
+    assert_contains_all(
+        &atelier,
+        &[
+            r#"data-node-style="atelier""#,
+            "v-node__atelier-stock",
+            "v-node__wax-seal",
+            r#"data-morph="none""#,
+        ],
+    );
+
+    for style in NodeStyle::ALL {
+        let no_token = render_editor(
+            style,
+            false,
+            NodeBackgroundShape::Theme,
+            PatternBackgroundVariant::Dots,
+        );
+        assert_contains_all(
+            &no_token,
+            &[r#"data-show-shape-token="false""#, "v-node__inline-badge"],
+        );
+        for omitted in [
+            "v-node__inlay",
+            "v-node__token-svg",
+            "v-node__medallion",
+            "v-node__wax-seal",
+        ] {
+            assert!(
+                !no_token.contains(omitted),
+                "style {style:?} with token disabled must omit `{omitted}`"
+            );
+        }
+    }
+
+    let cut_inherited = render(|| {
         rsx! {
             ThemeScope {
                 surface: Some(SurfaceStyle::cut(10.0)),
-                WorkflowEditor {}
-            }
-        }
-    });
-    assert_contains_all(
-        &cut,
-        &[r#"data-surface-cut="true""#, r#"data-slot="surface-face""#],
-    );
-
-    let square_uniform = render(|| {
-        rsx! {
-            ThemeScope {
-                surface: Some(SurfaceStyle::square()),
                 WorkflowEditor {
-                    initial_node_shapes: NodeShapeMode::Uniform,
+                    initial_node_style: NodeStyle::Medallion,
                 }
             }
         }
     });
     assert_contains_all(
-        &square_uniform,
+        &cut_inherited,
         &[
-            r#"data-node-shape-mode="uniform""#,
-            r#"data-surface-corners="square""#,
+            r#"data-bg-shape="theme""#,
+            r#"data-surface-corners="cut""#,
+            r#"data-surface-cut="true""#,
+            r#"data-slot="surface-face""#,
         ],
     );
+
+    for (bg, expected_corner) in [
+        (
+            NodeBackgroundShape::Round,
+            r#"data-surface-corners="round""#,
+        ),
+        (NodeBackgroundShape::Soft, r#"data-surface-corners="soft""#),
+        (
+            NodeBackgroundShape::Square,
+            r#"data-surface-corners="square""#,
+        ),
+        (NodeBackgroundShape::Cut, r#"data-surface-corners="cut""#),
+    ] {
+        let html = render_editor(
+            NodeStyle::MergedCorner,
+            true,
+            bg,
+            PatternBackgroundVariant::None,
+        );
+        assert_contains_all(&html, &[expected_corner, r#"data-canvas-pattern="none""#]);
+    }
 }
