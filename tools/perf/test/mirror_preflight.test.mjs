@@ -425,7 +425,11 @@ echo "$1-end" >> trace
   };
   const events = run();
   assert.equal(events[0], "export");
-  assert.equal(events.filter(line => line === "test-start:2").length, 7);
+  const scriptText = fs.readFileSync(path.join(realRepoRoot, script), "utf8");
+  const tierLoopMatch = scriptText.match(/for tier in ([^;]+); do/);
+  assert.ok(tierLoopMatch, "check-displayed-snippets.sh must declare its tier loop");
+  const expectedSnippetRuns = tierLoopMatch[1].trim().split(/\s+/).length + 1;
+  assert.equal(events.filter(line => line === "test-start:2").length, expectedSnippetRuns);
   assert.ok(events.includes("check-start:1"));
   for (const failure of ["test", "check"]) {
     const trace = run(failure);
@@ -433,4 +437,79 @@ echo "$1-end" >> trace
   }
   assert.deepEqual(run("export"), ["export"]);
   assert.deepEqual(run("", false).slice(-3), ["test-end", "check-start:1", "check-end"]);
+});
+
+function parseCiTierLoop(ciYmlText, stepName) {
+  const escaped = stepName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = ciYmlText.match(new RegExp(`- name: ${escaped}[\\s\\S]*?for tier in ([^;]+); do`));
+  assert.ok(match, `ci.yml missing tier loop for step "${stepName}"`);
+  return match[1].trim().split(/\s+/);
+}
+
+function assertTierListsAligned({ justfileText, ciYmlText, snippetsShText, cssPyText }) {
+  const justMatch = justfileText.match(/^\s*tiers=\(([^)]+)\)/m);
+  assert.ok(justMatch, "justfile missing tiers=(...)");
+  const justTiers = justMatch[1].trim().split(/\s+/);
+
+  const ciNative = parseCiTierLoop(ciYmlText, "Clippy across native feature tiers");
+  const ciWasm = parseCiTierLoop(ciYmlText, "Clippy across wasm32 feature tiers");
+  assert.deepEqual(ciNative, justTiers, "ci.yml native Clippy tiers diverged from justfile");
+  assert.deepEqual(ciWasm, justTiers, "ci.yml wasm32 Clippy tiers diverged from justfile");
+
+  const shMatch = snippetsShText.match(/for tier in ([^;]+); do/);
+  assert.ok(shMatch, "check-displayed-snippets.sh missing tier loop");
+  const shTiers = shMatch[1].trim().split(/\s+/);
+  const ciSnippets = parseCiTierLoop(ciYmlText, "Compile-check RSX doc snippets");
+  assert.deepEqual(ciSnippets, shTiers, "ci.yml doc_snippets tiers diverged from check-displayed-snippets.sh");
+  for (const tier of shTiers) {
+    assert.ok(justTiers.includes(tier), `snippet tier "${tier}" missing from justfile tiers`);
+  }
+
+  const cssBlock = cssPyText.match(/^TIER_STEMS = \{\n([\s\S]*?)^\}/m);
+  assert.ok(cssBlock, "tools/css.py missing TIER_STEMS block");
+  const cssTiers = [...cssBlock[1].matchAll(/^\s*"([\w-]+)":/gm)].map((m) => m[1]);
+  assert.deepEqual(
+    cssTiers,
+    justTiers.filter((t) => t !== "core"),
+    "tools/css.py TIER_STEMS keys diverged from justfile tiers (excluding core)",
+  );
+}
+
+test("feature tier lists stay aligned across justfile, CI, snippet checks, and css.py", () => {
+  const fixture = {
+    justfileText: fs.readFileSync(path.join(realRepoRoot, "justfile"), "utf8"),
+    ciYmlText: fs.readFileSync(path.join(realRepoRoot, ".github/workflows/ci.yml"), "utf8"),
+    snippetsShText: fs.readFileSync(path.join(realRepoRoot, "tools/check-displayed-snippets.sh"), "utf8"),
+    cssPyText: fs.readFileSync(path.join(realRepoRoot, "tools/css.py"), "utf8"),
+  };
+  assertTierListsAligned(fixture);
+
+  assert.throws(() => assertTierListsAligned({
+    ...fixture,
+    ciYmlText: fixture.ciYmlText.replace(
+      /(- name: Clippy across native feature tiers[\s\S]*?for tier in [^\n;]*?) workflow-editor(; do)/,
+      "$1$2",
+    ),
+  }), /native Clippy tiers/);
+
+  assert.throws(() => assertTierListsAligned({
+    ...fixture,
+    ciYmlText: fixture.ciYmlText.replace(
+      /(- name: Clippy across wasm32 feature tiers[\s\S]*?for tier in [^\n;]*?) grid([^\n;]*?; do)/,
+      "$1$2",
+    ),
+  }), /wasm32 Clippy tiers/);
+
+  assert.throws(() => assertTierListsAligned({
+    ...fixture,
+    ciYmlText: fixture.ciYmlText.replace(
+      /(- name: Compile-check RSX doc snippets[\s\S]*?for tier in [^\n;]*?) workflow-editor(; do)/,
+      "$1$2",
+    ),
+  }), /doc_snippets tiers/);
+
+  assert.throws(() => assertTierListsAligned({
+    ...fixture,
+    cssPyText: fixture.cssPyText.replace(/^\s*"workflow-editor":.*\n/m, ""),
+  }), /TIER_STEMS keys/);
 });

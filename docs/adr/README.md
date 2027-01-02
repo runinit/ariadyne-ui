@@ -25,3 +25,6 @@ One file per decision, named `ADR-NNN-<slug>.md` in sequence:
 ## Index
 
 - [ADR-001: Adopt Revision 2 palettes and categorical charts across all 8 built-in presets](ADR-001-revision-2-palettes-and-categorical-charts.md)
+- [ADR-002: Split monolithic `ariadyne-ui` into acyclic feature-free internal tier subcrates](ADR-002-internal-tier-subcrates.md)
+- [ADR-003: Drop `dioxus-primitives` and remove upstream parity tooling](ADR-003-drop-dioxus-primitives-and-upstream-parity-tooling.md)
+- [ADR-004: Opt-in feature-tier crates excluded from default bundles](ADR-004-opt-in-feature-tier-crates.md)
