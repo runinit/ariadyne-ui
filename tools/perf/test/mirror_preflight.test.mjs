@@ -322,6 +322,7 @@ test("check_inline_size_containers inspects rules nested inside @scope", (t) => 
     return execFileSync(
       "python3",
       [
+        "-B",
         "-c",
         `import importlib.util, sys
 spec = importlib.util.spec_from_file_location("css_tool", sys.argv[1])
@@ -512,4 +513,48 @@ test("feature tier lists stay aligned across justfile, CI, snippet checks, and c
     ...fixture,
     cssPyText: fixture.cssPyText.replace(/^\s*"workflow-editor":.*\n/m, ""),
   }), /TIER_STEMS keys/);
+});
+
+function extractNodeCommands(block, label) {
+  const syntaxCheck = "git ls-files -z 'tools/*.mjs' 'tools/**/*.mjs' | sort -zu | xargs -0 -n1 node --check";
+  assert.ok(block.includes(syntaxCheck), `${label} missing Node syntax check line`);
+  const cmds = block
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith("node "));
+  assert.ok(cmds.length > 0, `${label} missing node commands`);
+  return cmds;
+}
+
+function assertCheckToolsCiParity({ justfileText, ciYmlText }) {
+  const justMatch = justfileText.match(/^check-tools:\n((?:(?:    .*|\s*)\n)*)/m);
+  assert.ok(justMatch, "justfile missing check-tools recipe");
+  const ciMatch = ciYmlText.match(
+    /- name: Check tool syntax and bundle provenance\n[\s\S]*?run: \|\n((?:          .*\n)+)/,
+  );
+  assert.ok(ciMatch, "ci.yml missing Check tool syntax and bundle provenance step");
+  const justNodeCmds = extractNodeCommands(justMatch[1], "justfile check-tools");
+  const ciNodeCmds = extractNodeCommands(ciMatch[1], "ci.yml lint-and-static");
+  assert.deepEqual(
+    ciNodeCmds,
+    justNodeCmds,
+    "ci.yml lint-and-static Node checks diverged from justfile check-tools",
+  );
+}
+
+test("check-tools Node checks stay aligned with CI lint-and-static", () => {
+  const fixture = {
+    justfileText: fs.readFileSync(path.join(realRepoRoot, "justfile"), "utf8"),
+    ciYmlText: fs.readFileSync(path.join(realRepoRoot, ".github/workflows/ci.yml"), "utf8"),
+  };
+  assertCheckToolsCiParity(fixture);
+
+  assert.throws(
+    () =>
+      assertCheckToolsCiParity({
+        ...fixture,
+        ciYmlText: fixture.ciYmlText.replace("          node tools/check-conventions.mjs\n", ""),
+      }),
+    /ci\.yml lint-and-static Node checks diverged/,
+  );
 });

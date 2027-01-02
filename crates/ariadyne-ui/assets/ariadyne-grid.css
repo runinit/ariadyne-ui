@@ -39,11 +39,6 @@
   white-space: nowrap;
 }
 
-.v-eg-btn.v-btn [data-slot="icon"] {
-  width: 14px;
-  height: 14px;
-}
-
 [data-slot="editable-grid-error"] {
   padding-inline: var(--s-3);
   padding-block: var(--s-2);
@@ -176,11 +171,6 @@
   flex: 0 0 auto;
 }
 
-.v-eg-sort-glyph [data-slot="icon"] {
-  width: 14px;
-  height: 14px;
-}
-
 [data-slot="editable-grid-editor"] {
   box-sizing: border-box;
   width: 100%;
@@ -203,6 +193,12 @@
 @layer cojeev-states {
 [data-slot="editable-grid-selection-summary"] {
   color: var(--v-text-2);
+}
+
+
+.v-eg-btn.v-btn .v-icon[data-slot="icon"], .v-eg-sort-glyph .v-icon[data-slot="icon"] {
+  width: 14px;
+  height: 14px;
 }
 
 

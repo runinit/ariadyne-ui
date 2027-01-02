@@ -41,9 +41,10 @@ function checkCssPrefixes(files) {
     const allowed = CSS_PREFIX_ALLOWED_FILES.get(name);
     if (allowed === null) continue;
     const clean = stripCssNoise(text);
-    const re = /(?:^|[\s,>+~(:])\.([a-zA-Z_-][a-zA-Z0-9_-]*)/g;
+    const selectors = clean.replace(/\{[^{}]*\}/g, ";");
+    const re = /(?<![0-9.])\.([a-zA-Z_-][a-zA-Z0-9_-]*)/g;
     let match;
-    while ((match = re.exec(clean)) !== null) {
+    while ((match = re.exec(selectors)) !== null) {
       const cls = match[1];
       if (
         cls.startsWith("v-") ||
@@ -77,7 +78,8 @@ function checkPairedStateLayers(names) {
 
 function checkRawControls(files) {
   const issues = [];
-  const rawRe = /(?:^|[^!\w:])(button|svg)\s*\{/;
+  const rawRe = /(?:^|[\s{,;])(button|svg)\s*\{/;
+  const kwRe = /\b(?:match|if|while|for|let|fn|struct|enum|impl|trait|type|const|static|in|as|ref|mut|move|else)\s+(button|svg)\s*\{/;
   for (const { name, text } of files) {
     const lines = text.split("\n");
     for (let i = 0; i < lines.length; i += 1) {
@@ -87,6 +89,7 @@ function checkRawControls(files) {
       if (trimmed.startsWith("//")) continue;
       const match = rawRe.exec(line);
       if (!match) continue;
+      if (kwRe.test(line)) continue;
       if (line.includes(`attributes!(${match[1]} {`)) continue;
       const optOut = `// convention: raw-${match[1]}-ok`;
       const prev = i > 0 ? lines[i - 1] : "";
@@ -101,9 +104,13 @@ function selfTest() {
   assert.deepEqual(
     checkCssPrefixes([
       { name: "widget.css", text: ".v-widget { opacity: .5; } .bad-box { color: red; } /* .ignored */" },
-      { name: "widget.base.css", text: ".v-widget.-sm.is-open { background: url(foo.bar); }" },
+      { name: "widget.base.css", text: ".v-widget.-sm.is-open { opacity: .5; background: url(foo.bar); }" },
+      { name: "chained.css", text: ".v-widget.bad-chained { color: red; }" },
     ]),
-    ['widget.css: non-.v-* class selector ".bad-box"'],
+    [
+      'widget.css: non-.v-* class selector ".bad-box"',
+      'chained.css: non-.v-* class selector ".bad-chained"',
+    ],
   );
   assert.deepEqual(
     checkPairedStateLayers(["alpha.base.css", "alpha.css", "layout.base.css", "beta.base.css"]),
@@ -116,9 +123,11 @@ function selfTest() {
         text: [
           "fn render() {",
           "    let a = attributes!(button { class: \"x\" });",
+          "    match button { true => {}, false => {} }",
+          "    if svg { }",
           "    // convention: raw-button-ok (header trigger)",
           "    button { \"ok\" }",
-          "    button { \"bad\" }",
+          "    rsx! { button { \"bad\" } }",
           "    svg { }",
           "}",
           "#[cfg(test)]",
@@ -127,8 +136,8 @@ function selfTest() {
       },
     ]),
     [
-      'block.rs:5: undocumented raw "button {" (add "// convention: raw-button-ok" if intentional)',
-      'block.rs:6: undocumented raw "svg {" (add "// convention: raw-svg-ok" if intentional)',
+      'block.rs:7: undocumented raw "button {" (add "// convention: raw-button-ok" if intentional)',
+      'block.rs:8: undocumented raw "svg {" (add "// convention: raw-svg-ok" if intentional)',
     ],
   );
 }
