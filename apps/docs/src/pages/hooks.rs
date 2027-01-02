@@ -1,6 +1,5 @@
 //! Task-oriented public hooks index with live interactive demos.
 
-use crate::brand::{SiteFooter, SiteHeader};
 use ariadyne_ui::{
     Slot,
     hooks::{ClipboardStatus, PressHoldState, use_clipboard, use_media_query, use_press_hold},
@@ -302,10 +301,8 @@ pub(crate) fn Hooks() -> Element {
     let group_count = HOOK_GROUPS.len();
 
     rsx! {
-        div { class: "story-page",
-            SiteHeader {}
-            main { id: "story-main", class: "launch-guide",
-                header {
+        div { class: "launch-guide",
+            header {
                     Badge { variant: BadgeVariant::PinkSoft, "Public hooks reference" }
                     Display { "Reactive primitives for browsers and SSR." }
                     p {
@@ -520,8 +517,6 @@ pub(crate) fn Hooks() -> Element {
                         }
                     }
                 }
-            }
-            SiteFooter { compact: true }
         }
     }
 }

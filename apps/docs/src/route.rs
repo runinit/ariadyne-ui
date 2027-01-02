@@ -32,6 +32,8 @@ pub(crate) enum Route {
     #[route("/")]
     Landing {},
 
+    /// Documentation shell hosting guides, workspaces, studios, catalog, and component pages.
+    #[layout(DocsLayout)]
     /// Rust & Dioxus setup guide.
     #[route("/getting-started")]
     #[redirect("/getting-started/", || Route::GettingStarted {})]
@@ -62,8 +64,6 @@ pub(crate) enum Route {
     #[redirect("/theme-studio/", || Route::ThemeStudio {})]
     ThemeStudio {},
 
-    /// Documentation shell hosting the full catalog and per-component pages.
-    #[layout(DocsLayout)]
     #[route("/docs")]
     #[redirect("/docs/", || Route::Catalog {})]
     Catalog {},

@@ -9,11 +9,7 @@ mod releases;
 mod resources;
 mod watchlist;
 
-use crate::{
-    brand::{SiteFooter, SiteHeader},
-    examples::workflow_custom_theme,
-    theme::use_docs_theme,
-};
+use crate::{examples::workflow_custom_theme, theme::use_docs_theme};
 use ariadyne_ui::{
     Slot,
     theme::{Density, MotionPolicy, ROSE_PINE_ATTRIBUTION, ThemeMode, ThemeScope, use_theme},
@@ -81,10 +77,8 @@ pub(crate) fn Workflows() -> Element {
     let scope_surface = use_memo(move || scope_cut().then(|| SurfaceStyle::cut_diagonal(8.0)));
 
     rsx! {
-        div { class: "story-page",
-            SiteHeader {}
-            main { id: "workflows-main", class: "wf-page",
-                header { class: "wf-hero",
+        div { class: "wf-page",
+            header { class: "wf-hero",
                     Badge { variant: BadgeVariant::PinkSoft, size: BadgeSize::Sm, "8 interactive workflows" }
                     h1 { class: "wf-title", "Reference workflows" }
                     p { class: "wf-subtitle",
@@ -273,8 +267,6 @@ pub(crate) fn Workflows() -> Element {
                     extra_themes,
                     WorkflowWorkspace { active_tab, cut_primary }
                 }
-            }
-            SiteFooter { compact: true }
         }
     }
 }

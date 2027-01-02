@@ -9,11 +9,7 @@ mod integrations;
 mod login;
 mod sidenav;
 
-use crate::{
-    brand::{SiteFooter, SiteHeader},
-    code_panel::CodePanel,
-    theme::use_docs_theme,
-};
+use crate::{code_panel::CodePanel, theme::use_docs_theme};
 use ariadyne_ui::{
     theme::{Density, ThemeMode, ThemeScope},
     ui::{
@@ -97,10 +93,8 @@ pub(crate) fn Recipes() -> Element {
     };
 
     rsx! {
-        div { class: "story-page",
-            SiteHeader {}
-            main { id: "recipes-main", class: "docs-recipes-page",
-                Container { size: ContainerSize::Wide, padded: true,
+        div { class: "docs-recipes-page",
+            Container { size: ContainerSize::Wide, padded: true,
                     Stack { gap: Space::Lg,
                         header {
                             Stack { gap: Space::Sm,
@@ -268,10 +262,8 @@ pub(crate) fn Recipes() -> Element {
                                 }
                             }
                         }
-                    }
                 }
             }
-            SiteFooter { compact: true }
         }
     }
 }

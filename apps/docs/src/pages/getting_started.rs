@@ -1,7 +1,6 @@
 //! Getting started guide for Rust & Dioxus consumers.
 
 use crate::{
-    brand::{SiteFooter, SiteHeader},
     code_panel::CodePanel,
     inventory::{done_count, total_count},
     motion_panel::DocsMotionPanel,
@@ -143,10 +142,8 @@ pub(crate) fn GettingStarted() -> Element {
     let custom_theme = use_hook(custom_preview_theme);
 
     rsx! {
-        div { class: "story-page",
-            SiteHeader {}
-            main { id: "story-main", class: "launch-guide",
-                header {
+        div { class: "launch-guide",
+            header {
                     Badge { variant: BadgeVariant::PinkSoft, "A small beginning" }
                     ariadyne_ui::ui::Display { "Make something yours." }
                     p {
@@ -361,8 +358,6 @@ pub(crate) fn GettingStarted() -> Element {
                         }
                     }
                 }
-            }
-            SiteFooter {}
         }
     }
 }

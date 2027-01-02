@@ -40,7 +40,7 @@ pub(crate) fn BrandMark(
     }
 }
 
-/// Top navigation bar for `/` and `/getting-started`.
+/// Top navigation bar for `/` Landing.
 #[component]
 pub(crate) fn SiteHeader() -> Element {
     let mut mobile_open = use_signal(|| false);
@@ -267,7 +267,7 @@ pub(crate) fn SiteHeader() -> Element {
     }
 }
 
-/// Shared footer for `/` and `/getting-started`.
+/// Shared footer for `/` Landing.
 #[component]
 pub(crate) fn SiteFooter(
     /// Omit the large closing wordmark on compact pages.

@@ -1023,6 +1023,13 @@ html:has(.docs-shell) {
   border-top: 1px solid var(--v-border);
 }
 
+.docs-icon-dock-sep {
+  width: 24px;
+  height: 1px;
+  background: var(--v-border);
+  margin-block: var(--s-1);
+}
+
 .docs-shell .docs-sidebar .docs-icon-dock-nav .v-nav__item.docs-icon-nav-item {
   width: 44px;
   min-width: 44px;
@@ -1554,8 +1561,56 @@ html:has(.docs-shell) {
 
 .docs-overview-links {
   display: grid;
+  gap: var(--s-2);
+  padding-bottom: var(--s-2);
+}
+
+.docs-nav-section {
+  display: grid;
   gap: 0;
-  padding-bottom: var(--s-1);
+}
+
+.docs-nav-section + .docs-nav-section {
+  padding-top: var(--s-2);
+  border-top: 1px solid color-mix(in srgb, var(--v-border) 55%, transparent);
+}
+
+.docs-shell .docs-sidebar .docs-nav-group-label,
+.docs-mobile-sidebar .docs-nav-group-label {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-1) var(--s-3) var(--s-2);
+  font-size: var(--fs-caps);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--ls-caps);
+  text-transform: uppercase;
+  color: var(--v-text-2);
+}
+
+.docs-nav-group-icon {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  color: var(--v-text-3);
+}
+
+.docs-shell .docs-sidebar .docs-nav-item-icon,
+.docs-mobile-sidebar .docs-nav-item-icon {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--v-text-2);
+}
+
+.docs-shell .docs-sidebar .v-nav__item.docs-nav-item:is(:hover, [aria-current="page"]) .docs-nav-item-icon,
+.docs-mobile-sidebar .v-nav__item.docs-nav-item:is(:hover, [aria-current="page"]) .docs-nav-item-icon {
+  color: var(--v-text);
+}
+
+.docs-shell .docs-sidebar.-mini .docs-nav-group-label,
+.docs-shell .docs-sidebar.-mini .docs-nav-item-icon {
+  display: none;
 }
 
 .docs-sidebar.-mini .docs-overview-links {
@@ -1814,6 +1869,12 @@ html:has(.docs-shell) {
   max-width: 1320px;
   justify-self: center;
   padding: 40px clamp(16px, 4vw, 56px) 96px;
+}
+
+.docs-main[data-docs-width="wide"] {
+  max-width: none;
+  justify-self: stretch;
+  padding: var(--s-6) clamp(16px, 3vw, 40px) var(--s-16);
 }
 
 .docs-page-grid {
@@ -2621,6 +2682,9 @@ figure.docs-specimen-card {
   }
   .docs-main {
     padding: var(--s-6) 0 72px;
+  }
+  .docs-main[data-docs-width="wide"] {
+    padding: var(--s-4) 0 var(--s-12);
   }
   .docs-atmosphere {
     height: 760px;

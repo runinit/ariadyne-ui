@@ -16,8 +16,8 @@ use ariadyne_ui::{
         AnimatedIcon, AppearanceMenu, Button, ButtonShape, ButtonSize, ButtonVariant, Collapsible,
         CollapsibleContent, CollapsibleTrigger, IconSize, Kbd, MotionDrawer, ScrollArea,
         ScrollAreaType, ScrollAreaVariant, Sidebar, SidebarAppearance, SidebarContent,
-        SidebarFooter, SidebarHeader, SidebarLayout, SidebarMenuBadge, SidebarMenuButton,
-        SidebarMenuLabel, SidebarTrigger, icons,
+        SidebarFooter, SidebarGroupLabel, SidebarHeader, SidebarLayout, SidebarMenuBadge,
+        SidebarMenuButton, SidebarMenuLabel, SidebarTrigger, icons,
     },
 };
 use dioxus::prelude::*;
@@ -183,14 +183,37 @@ fn NavigationTree(on_select: Option<Callback<()>>) -> Element {
     let live_count = done_count();
     let total = total_count();
     let groups = use_hook(|| std::rc::Rc::new(grouped_entries()));
+    let mut open_groups = use_signal(|| {
+        let mut set = std::collections::BTreeSet::<&'static str>::new();
+        if matches!(current, Route::Catalog {} | Route::Component { .. }) {
+            for (group_name, _) in groups.iter() {
+                set.insert(*group_name);
+            }
+        }
+        set
+    });
 
     let active_slug = match &current {
         Route::Component { name } => Some(name.as_str()),
         _ => None,
     };
+    let active_group = active_slug.and_then(|slug| {
+        groups.iter().find_map(|(group_name, entries)| {
+            entries
+                .iter()
+                .any(|entry| entry.name == slug)
+                .then_some(*group_name)
+        })
+    });
+    use_effect(use_reactive(&active_group, move |group| {
+        if let Some(group_name) = group
+            && !open_groups.peek().contains(group_name)
+        {
+            open_groups.write().insert(group_name);
+        }
+    }));
 
     let is_catalog = matches!(current, Route::Catalog {});
-    let is_home = matches!(current, Route::Landing {});
     let is_wf = matches!(current, Route::Workflows {});
     let is_wf_ed = matches!(current, Route::WorkflowEditor {});
     let is_recipes = matches!(current, Route::Recipes {});
@@ -201,80 +224,118 @@ fn NavigationTree(on_select: Option<Callback<()>>) -> Element {
     rsx! {
         SidebarContent { aria_label: "Component documentation", class: "docs-navigation",
             div { class: "docs-overview-links",
-                SidebarMenuButton {
-                    is_active: is_home,
-                    class: "docs-nav-item",
-                    r#as: move |slot: Slot| route_slot(Route::Landing {}, slot, on_select),
-                    SidebarMenuLabel { "Home" }
+                div { class: "docs-nav-section",
+                    SidebarGroupLabel { class: "docs-nav-group-label",
+                        AnimatedIcon { icon: icons::BOOK_OPEN, size: IconSize::Sm, class: "docs-nav-group-icon" }
+                        span { "Guide" }
+                    }
+                    SidebarMenuButton {
+                        is_active: is_gs,
+                        class: "docs-nav-item",
+                        r#as: move |slot: Slot| route_slot(Route::GettingStarted {}, slot, on_select),
+                        AnimatedIcon { icon: icons::BOOK_OPEN, size: IconSize::Sm, class: "docs-nav-item-icon" }
+                        SidebarMenuLabel { "Getting started" }
+                    }
+                    SidebarMenuButton {
+                        is_active: is_hooks,
+                        class: "docs-nav-item",
+                        r#as: move |slot: Slot| route_slot(Route::Hooks {}, slot, on_select),
+                        AnimatedIcon { icon: icons::WRENCH, size: IconSize::Sm, class: "docs-nav-item-icon" }
+                        SidebarMenuLabel { "Hooks" }
+                    }
+                    SidebarMenuButton {
+                        is_active: is_recipes,
+                        class: "docs-nav-item",
+                        r#as: move |slot: Slot| route_slot(Route::Recipes {}, slot, on_select),
+                        AnimatedIcon { icon: icons::LAYOUT_TEMPLATE, size: IconSize::Sm, class: "docs-nav-item-icon" }
+                        SidebarMenuLabel { "Recipes" }
+                        SidebarMenuBadge { class: "docs-nav-phase", "12" }
+                    }
                 }
-                SidebarMenuButton {
-                    is_active: is_gs,
-                    class: "docs-nav-item",
-                    r#as: move |slot: Slot| route_slot(Route::GettingStarted {}, slot, on_select),
-                    SidebarMenuLabel { "Getting started" }
+                div { class: "docs-nav-section",
+                    SidebarGroupLabel { class: "docs-nav-group-label",
+                        AnimatedIcon { icon: icons::SPARKLES, size: IconSize::Sm, class: "docs-nav-group-icon" }
+                        span { "Studios & Workspaces" }
+                    }
+                    SidebarMenuButton {
+                        is_active: is_studio,
+                        class: "docs-nav-item",
+                        r#as: move |slot: Slot| route_slot(Route::ThemeStudio {}, slot, on_select),
+                        AnimatedIcon { icon: icons::PALETTE, size: IconSize::Sm, class: "docs-nav-item-icon" }
+                        SidebarMenuLabel { "Theme Studio" }
+                    }
+                    SidebarMenuButton {
+                        is_active: is_wf_ed,
+                        class: "docs-nav-item",
+                        r#as: move |slot: Slot| route_slot(Route::WorkflowEditor {}, slot, on_select),
+                        AnimatedIcon { icon: icons::WORKFLOW, size: IconSize::Sm, class: "docs-nav-item-icon" }
+                        SidebarMenuLabel { "Graph Editor" }
+                    }
+                    SidebarMenuButton {
+                        is_active: is_wf,
+                        class: "docs-nav-item",
+                        r#as: move |slot: Slot| route_slot(Route::Workflows {}, slot, on_select),
+                        AnimatedIcon { icon: icons::LAYERS, size: IconSize::Sm, class: "docs-nav-item-icon" }
+                        SidebarMenuLabel { "Workflows" }
+                        SidebarMenuBadge { class: "docs-nav-phase", "8" }
+                    }
                 }
-                SidebarMenuButton {
-                    is_active: is_wf,
-                    class: "docs-nav-item",
-                    r#as: move |slot: Slot| route_slot(Route::Workflows {}, slot, on_select),
-                    SidebarMenuLabel { "Workflows" }
-                    SidebarMenuBadge { class: "docs-nav-phase", "8" }
-                }
-                SidebarMenuButton {
-                    is_active: is_wf_ed,
-                    class: "docs-nav-item",
-                    r#as: move |slot: Slot| route_slot(Route::WorkflowEditor {}, slot, on_select),
-                    SidebarMenuLabel { "Graph Editor" }
-                }
-                SidebarMenuButton {
-                    is_active: is_recipes,
-                    class: "docs-nav-item",
-                    r#as: move |slot: Slot| route_slot(Route::Recipes {}, slot, on_select),
-                    SidebarMenuLabel { "Recipes" }
-                    SidebarMenuBadge { class: "docs-nav-phase", "12" }
-                }
-                SidebarMenuButton {
-                    is_active: is_hooks,
-                    class: "docs-nav-item",
-                    r#as: move |slot: Slot| route_slot(Route::Hooks {}, slot, on_select),
-                    SidebarMenuLabel { "Hooks" }
-                }
-                SidebarMenuButton {
-                    is_active: is_studio,
-                    class: "docs-nav-item",
-                    r#as: move |slot: Slot| route_slot(Route::ThemeStudio {}, slot, on_select),
-                    SidebarMenuLabel { "Studio" }
-                }
-                SidebarMenuButton {
-                    is_active: is_catalog,
-                    class: "docs-nav-item",
-                    r#as: move |slot: Slot| route_slot(Route::Catalog {}, slot, on_select),
-                    SidebarMenuLabel { "All components" }
-                    SidebarMenuBadge { class: "docs-nav-phase", "{count_badge}" }
-                }
-            }
-            for (group_name, entries) in groups.iter() {
-                Collapsible {
-                    key: "{group_name}",
-                    default_open: true,
-                    class: "docs-library-group",
-                    CollapsibleTrigger {
-                        class: "docs-library-trigger",
-                        span { "{group_name}" }
+                div { class: "docs-nav-section",
+                    SidebarGroupLabel { class: "docs-nav-group-label",
+                        AnimatedIcon { icon: icons::LAYOUT_GRID, size: IconSize::Sm, class: "docs-nav-group-icon" }
+                        span { "Library" }
                         small {
                             class: "docs-library-count",
                             "aria-hidden": "true",
-                            "{entries.len()}"
+                            "{total}"
                         }
-                        span { class: "sr-only", ", {entries.len()} components" }
                     }
-                    CollapsibleContent { class: "docs-library-items",
-                        for entry in entries.iter() {
-                            NavigationEntry {
-                                key: "{entry.name}",
-                                entry: *entry,
-                                is_active: active_slug == Some(entry.name),
-                                on_select,
+                    SidebarMenuButton {
+                        is_active: is_catalog,
+                        class: "docs-nav-item",
+                        r#as: move |slot: Slot| route_slot(Route::Catalog {}, slot, on_select),
+                        AnimatedIcon { icon: icons::LAYOUT_GRID, size: IconSize::Sm, class: "docs-nav-item-icon" }
+                        SidebarMenuLabel { "All components" }
+                        SidebarMenuBadge { class: "docs-nav-phase", "{count_badge}" }
+                    }
+                }
+            }
+            for (group_name, entries) in groups.iter() {
+                {
+                    let group_key = *group_name;
+                    let is_open = open_groups.read().contains(group_key);
+                    rsx! {
+                        Collapsible {
+                            key: "{group_key}",
+                            open: is_open,
+                            on_open_change: move |next: bool| {
+                                let already_open = open_groups.peek().contains(group_key);
+                                if next && !already_open {
+                                    open_groups.write().insert(group_key);
+                                } else if !next && already_open {
+                                    open_groups.write().remove(group_key);
+                                }
+                            },
+                            class: "docs-library-group",
+                            CollapsibleTrigger {
+                                class: "docs-library-trigger",
+                                span { "{group_key}" }
+                                small {
+                                    class: "docs-library-count",
+                                    "aria-hidden": "true",
+                                    "{entries.len()}"
+                                }
+                                span { class: "sr-only", ", {entries.len()} components" }
+                            }
+                            CollapsibleContent { class: "docs-library-items",
+                                for entry in entries.iter() {
+                                    NavigationEntry {
+                                        key: "{entry.name}",
+                                        entry: *entry,
+                                        is_active: active_slug == Some(entry.name),
+                                        on_select,
+                                    }
+                                }
                             }
                         }
                     }
@@ -368,7 +429,6 @@ fn use_desktop_navigation() -> bool {
 #[component]
 fn IconDockNav() -> Element {
     let current = use_route::<Route>();
-    let is_home = matches!(current, Route::Landing {});
     let is_gs = matches!(current, Route::GettingStarted {});
     let is_wf = matches!(current, Route::Workflows {});
     let is_wf_ed = matches!(current, Route::WorkflowEditor {});
@@ -379,44 +439,12 @@ fn IconDockNav() -> Element {
     rsx! {
         SidebarContent { aria_label: "Quick navigation", class: "docs-icon-dock-nav",
             SidebarMenuButton {
-                is_active: is_home,
-                label: "Home",
-                title: "Home",
-                class: "docs-nav-item docs-icon-nav-item",
-                r#as: move |slot: Slot| route_slot(Route::Landing {}, slot, None),
-                AnimatedIcon { icon: icons::HOME, size: IconSize::Sm }
-            }
-            SidebarMenuButton {
                 is_active: is_gs,
                 label: "Getting started",
                 title: "Getting started",
                 class: "docs-nav-item docs-icon-nav-item",
                 r#as: move |slot: Slot| route_slot(Route::GettingStarted {}, slot, None),
                 AnimatedIcon { icon: icons::BOOK_OPEN, size: IconSize::Sm }
-            }
-            SidebarMenuButton {
-                is_active: is_wf,
-                label: "Workflows",
-                title: "Workflows",
-                class: "docs-nav-item docs-icon-nav-item",
-                r#as: move |slot: Slot| route_slot(Route::Workflows {}, slot, None),
-                AnimatedIcon { icon: icons::LAYERS, size: IconSize::Sm }
-            }
-            SidebarMenuButton {
-                is_active: is_wf_ed,
-                label: "Graph Editor",
-                title: "Graph Editor",
-                class: "docs-nav-item docs-icon-nav-item",
-                r#as: move |slot: Slot| route_slot(Route::WorkflowEditor {}, slot, None),
-                AnimatedIcon { icon: icons::WORKFLOW, size: IconSize::Sm }
-            }
-            SidebarMenuButton {
-                is_active: is_recipes,
-                label: "Recipes",
-                title: "Recipes",
-                class: "docs-nav-item docs-icon-nav-item",
-                r#as: move |slot: Slot| route_slot(Route::Recipes {}, slot, None),
-                AnimatedIcon { icon: icons::LAYOUT_TEMPLATE, size: IconSize::Sm }
             }
             SidebarMenuButton {
                 is_active: is_hooks,
@@ -427,13 +455,39 @@ fn IconDockNav() -> Element {
                 AnimatedIcon { icon: icons::WRENCH, size: IconSize::Sm }
             }
             SidebarMenuButton {
+                is_active: is_recipes,
+                label: "Recipes",
+                title: "Recipes",
+                class: "docs-nav-item docs-icon-nav-item",
+                r#as: move |slot: Slot| route_slot(Route::Recipes {}, slot, None),
+                AnimatedIcon { icon: icons::LAYOUT_TEMPLATE, size: IconSize::Sm }
+            }
+            div { class: "docs-icon-dock-sep", aria_hidden: "true" }
+            SidebarMenuButton {
                 is_active: is_studio,
-                label: "Studio",
+                label: "Theme Studio",
                 title: "Theme Studio",
                 class: "docs-nav-item docs-icon-nav-item",
                 r#as: move |slot: Slot| route_slot(Route::ThemeStudio {}, slot, None),
                 AnimatedIcon { icon: icons::PALETTE, size: IconSize::Sm }
             }
+            SidebarMenuButton {
+                is_active: is_wf_ed,
+                label: "Graph Editor",
+                title: "Graph Editor",
+                class: "docs-nav-item docs-icon-nav-item",
+                r#as: move |slot: Slot| route_slot(Route::WorkflowEditor {}, slot, None),
+                AnimatedIcon { icon: icons::WORKFLOW, size: IconSize::Sm }
+            }
+            SidebarMenuButton {
+                is_active: is_wf,
+                label: "Workflows",
+                title: "Workflows",
+                class: "docs-nav-item docs-icon-nav-item",
+                r#as: move |slot: Slot| route_slot(Route::Workflows {}, slot, None),
+                AnimatedIcon { icon: icons::LAYERS, size: IconSize::Sm }
+            }
+            div { class: "docs-icon-dock-sep", aria_hidden: "true" }
             SidebarMenuButton {
                 is_active: is_catalog,
                 label: "All components",
@@ -487,9 +541,15 @@ fn CollapsedStyleSwitcher(style: CollapsedStyle, on_select: Callback<CollapsedSt
     }
 }
 
-/// Shared layout wrapping `/docs` and `/docs/:name`.
+/// Shared layout wrapping guides, workspaces, studios, catalog, and component pages.
 #[component]
 pub(crate) fn DocsLayout() -> Element {
+    let current = use_route::<Route>();
+    let is_wide = matches!(
+        current,
+        Route::Workflows {} | Route::WorkflowEditor {} | Route::ThemeStudio {} | Route::Recipes {}
+    );
+    let width_mode = if is_wide { "wide" } else { "reading" };
     let mut expanded = use_signal(read_nav_expanded);
     let collapsed_style = use_signal(read_collapsed_style);
     let sidebar_ctx = use_context_provider(|| DocsSidebarContext {
@@ -526,6 +586,7 @@ pub(crate) fn DocsLayout() -> Element {
     rsx! {
         div {
             class: "docs-shell",
+            "data-docs-width": width_mode,
             "data-navigation": if is_expanded { "expanded" } else { "collapsed" },
             "data-collapsed-style": style.as_str(),
             onkeydown: move |e: KeyboardEvent| {
@@ -795,7 +856,11 @@ pub(crate) fn DocsLayout() -> Element {
                 }
             }
 
-            main { id: "docs-main", class: "docs-main", tabindex: "-1",
+            main {
+                id: "docs-main",
+                class: "docs-main",
+                tabindex: "-1",
+                "data-docs-width": width_mode,
                 Outlet::<Route> {}
             }
         }

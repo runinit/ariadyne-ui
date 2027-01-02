@@ -1,11 +1,7 @@
 //! Interactive Visual Theme Studio with live `ThemeScope` preview, contrast diagnostics,
 //! deterministic CSS export, and strict portable JSON round-tripping.
 
-use crate::{
-    brand::{SiteFooter, SiteHeader},
-    code_panel::CodePanel,
-    theme::use_docs_theme,
-};
+use crate::{code_panel::CodePanel, theme::use_docs_theme};
 use ariadyne_ui::{
     Controlled, Slot,
     surface::{ControlRadius, SurfaceStyle, SurfaceTreatment},
@@ -379,10 +375,8 @@ pub(crate) fn ThemeStudio() -> Element {
     let contrast_display = current_contrast.round() as i32;
 
     rsx! {
-        div { class: "story-page",
-            SiteHeader {}
-            main { id: "story-main", class: "launch-guide",
-                Container { size: ContainerSize::Wide, padded: true,
+        div { class: "docs-studio-page",
+            Container { size: ContainerSize::Wide, padded: true,
                     Stack { gap: Space::Lg,
                         header {
                             Stack { gap: Space::Sm,
@@ -1019,8 +1013,6 @@ pub(crate) fn ThemeStudio() -> Element {
                         }
                     }
                 }
-            }
-            SiteFooter { compact: true }
         }
     }
 }
